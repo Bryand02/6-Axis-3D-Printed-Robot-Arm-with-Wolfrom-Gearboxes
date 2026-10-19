@@ -1,0 +1,9 @@
+# Install with: venv/bin/pip install -r requirements.txt
+# (see docs/06-cobot-backend-setup.md for why the venv needs --system-site-packages access
+# to gpiozero/lgpio, which are installed separately via apt, not pip)
+
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+httpx==0.28.1
+evdev==2.0.0
+linuxpy==0.25.0

@@ -1,0 +1,950 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0e14;
+  --panel: #141922;
+  --panel-2: #1b2230;
+  --border: #262f40;
+  --text: #e8ecf3;
+  --dim: #8a93a6;
+  --accent: #ff8a3d;
+  --accent-2: #3d9bff;
+  --danger: #ff4d4f;
+  --ok: #3ddc84;
+  /* superficies y estados que antes estaban escritos a mano (para poder cambiar de tema) */
+  --line: #2a3346;
+  --input-bg: #10141d;
+  --surface-3: #232c3d;
+  --view-a: #1c2433;
+  --view-b: #0b0e14;
+  --hair: rgba(255, 255, 255, 0.03);
+  --warn-bg: #2a2410; --warn-fg: #ffd166; --warn-bd: #4a3f14;
+  --ok-bg: #0f2a1c; --ok-bd: #164a30;
+  --err-bg: #2a1013; --err-bd: #5a1a20;
+  --click-bg: #1c1712;
+}
+
+/* Tema claro: mismas variables, otros valores. Se activa con <html data-theme="light"> (boton de la barra superior). */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef1f6;
+  --panel: #ffffff;
+  --panel-2: #e9edf4;
+  --border: #d3d9e4;
+  --text: #1b2232;
+  --dim: #5c6579;
+  --accent: #e8710a;
+  --accent-2: #1f7ae0;
+  --danger: #d92d30;
+  --ok: #15803d;
+  --line: #d3d9e4;
+  --input-bg: #f6f8fb;
+  --surface-3: #dfe5ee;
+  --view-a: #ffffff;
+  --view-b: #c9d2e0;
+  --hair: rgba(0, 0, 0, 0.06);
+  --warn-bg: #fff4d6; --warn-fg: #8a5a00; --warn-bd: #f0d48a;
+  --ok-bg: #dcf5e6; --ok-bd: #9fd9b7;
+  --err-bg: #fde4e5; --err-bd: #f1a9ac;
+  --click-bg: #fff0e2;
+}
+
+* { box-sizing: border-box; touch-action: manipulation; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Compacto por defecto (celular primero) — el header no debe competir por
+   altura con el modelo 3D y los controles, que son lo que realmente se usa. */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 10;
+}
+
+.brand { display: flex; align-items: center; gap: 6px; }
+.brand-icon { font-size: 20px; }
+.brand h1 { margin: 0; font-size: 14px; font-weight: 700; }
+.brand h1 .dim { color: var(--dim); font-weight: 400; }
+
+.status-badge {
+  display: inline-block;
+  margin-top: 1px;
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border: 1px solid var(--warn-bd);
+}
+.status-badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bd); }
+
+.estop {
+  flex-shrink: 0;
+  background: var(--danger);
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 10px;
+  line-height: 1.25;
+  padding: 7px 12px;
+  box-shadow: 0 0 0 3px rgba(255,77,79,0.15);
+  cursor: pointer;
+  user-select: none;
+}
+.estop:active { transform: scale(0.96); box-shadow: 0 0 0 8px rgba(255,77,79,0.25); }
+
+/* Altura fija de toda la app (nada de scroll de pagina) desde el celular
+   para arriba: el modelo 3D (arm-panel) no crece mas de lo necesario y
+   controls-col se lleva el resto, con SU PROPIO scroll interno. Asi al
+   bajar a ver los controles el modelo 3D nunca desaparece de la pantalla. */
+html, body { height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; }
+.topbar { flex-shrink: 0; }
+
+main {
+  flex: 1;
+  min-height: 0;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.arm-panel { flex-shrink: 0; }
+
+.controls-col {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+/* Todas las .tab-panel viven ACA (no directo en .controls-col): así el scroll, si hace falta, queda contenido acá
+   adentro y la barra de estado/cámara (.status-cam-row, hermana de esto en .controls-col) siempre se ve entera,
+   sin tener que bajar para encontrarla. */
+.tab-panels-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Panel de notificaciones: columna aparte a la derecha de todo (solo en pantalla ancha; en celular no hay lugar
+   para una 4ta columna, así que se oculta — ver el override a "flex" en el media query de acá abajo). */
+.notif-panel { display: none; }
+
+/* iPad y pantallas anchas: sidebar de pestañas a la izquierda del visor 3D, visor en el medio y la columna de la
+   pestaña activa a la derecha ocupando la mitad del ancho (la altura fija de toda la app ya se aplica desde el
+   celular, arriba). En celular el sidebar sigue siendo la fila horizontal de siempre (.tabs), arriba del visor. */
+@media (min-width: 760px) {
+  main {
+    max-width: 1900px;
+    display: grid;
+    grid-template-columns: 132px 1fr 1fr minmax(200px, 260px);
+    align-items: stretch;
+    gap: 14px;
+  }
+  .notif-panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .tab-sidebar {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    height: 100%;
+    padding: 5px;
+    gap: 3px;
+  }
+  /* flex:1 en vez de una altura fija: los botones se reparten TODO el alto disponible del sidebar en partes iguales
+     (antes quedaban compactos arriba con un hueco vacio abajo, del alto del visor 3D). */
+  .tab-sidebar .tab-btn { width: 100%; flex: 1; display: flex; align-items: center; text-align: left; white-space: normal; padding: 7px 8px; font-size: 10.5px; }
+  .arm-panel {
+    height: 100%;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .arm-3d {
+    flex: 1;
+    min-height: 220px;
+    height: auto;
+  }
+  .controls-col { height: 100%; gap: 6px; }
+  .tab-panels-scroll { padding-right: 4px; }
+}
+
+.tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 6px;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+.tab-btn {
+  scroll-snap-align: start;
+  flex-shrink: 0;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--dim);
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab-btn.active { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+
+/* Barra fija abajo de la columna derecha (dentro de .controls-col, después de todas las .tab-panel): info que vale
+   para cualquier pestaña (modo mando/preciso/velocidad) a la izquierda, cámara web a la derecha. En celular apilada
+   (dividida por una linea horizontal); desde 760px lado a lado (dividida por una linea VERTICAL, ver el media query
+   de acá abajo) — esta regla tiene que ir ANTES que ese media query en el archivo (no importa si el media query esta
+   mas arriba o abajo en el texto): a igual especificidad, gana la ULTIMA declarada, y una regla sin @media puesta
+   DESPUES de la del media query la pisaba siempre, incluso en pantallas anchas (por eso quedaba apilada igual). */
+.status-cam-row { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; flex-shrink: 0; }
+/* La cámara pesa mucho más que el cuadro de estado (flex 2.6 vs 1): al ser más ancha, con aspect-ratio fijo también
+   sale más alta — así crece sola, sin tocar la altura a mano — y el cuadro de estado se angosta para compensar (a
+   propósito: se puede achicar todo lo que haga falta con tal de no pasar a una segunda línea, ver white-space abajo). */
+.global-status {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px;
+}
+.global-status-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--dim); white-space: nowrap; }
+.global-status-item strong { color: var(--text); font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.webcam-box {
+  flex: 2.6; position: relative; aspect-ratio: 16 / 9; min-height: 90px;
+  background: #000; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+}
+.webcam-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.webcam-offline {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--dim); font-size: 13px; background: rgba(0, 0, 0, 0.55);
+}
+@media (min-width: 760px) {
+  .status-cam-row { flex-direction: row; }
+}
+
+.free-hint {
+  font-size: 12px;
+  color: var(--dim);
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
+
+.gcode-file {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.gcode-offsets {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.gcode-offsets label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.gcode-offsets input {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 14px;
+  font-family: ui-monospace, monospace;
+}
+
+.gcode-info {
+  font-size: 12px;
+  color: var(--dim);
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+
+.waypoint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.waypoint-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.waypoint-item .wp-label { font-weight: 600; }
+.waypoint-item .wp-del { color: var(--dim); font-size: 12px; text-decoration: underline; cursor: pointer; }
+.waypoint-empty { color: var(--dim); font-size: 12px; padding: 6px 0; }
+
+.free-actions { display: flex; gap: 8px; }
+.free-actions .btn-secondary { flex: 1; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 8px 10px;
+}
+
+.panel-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 12px;
+}
+
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.panel-title-row .panel-title { margin-bottom: 0; }
+
+.arm-panel { display: flex; flex-direction: column; align-items: center; }
+.arm-3d {
+  position: relative;
+  width: 100%;
+  height: 200px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, var(--view-a), var(--view-b) 75%);
+  touch-action: none;
+}
+.arm-3d canvas { display: block; width: 100% !important; height: 100% !important; }
+
+.model-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--dim);
+  font-size: 13px;
+  background: radial-gradient(circle at 50% 30%, var(--view-a), var(--view-b) 75%);
+  z-index: 2;
+}
+.model-loading[hidden] { display: none; }
+.model-loading-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  border-top-color: #3d9bff;
+  animation: model-loading-spin 0.8s linear infinite;
+}
+@keyframes model-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+.pose-readout {
+  margin-top: 4px;
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--dim);
+  background: var(--panel-2);
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.backend-badge {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.backend-badge.ok { color: var(--ok); }
+.backend-badge.err { color: var(--danger); }
+/* backend vivo pero el brazo no responde (Klipper caido, drivers sin contestar) */
+.backend-badge.warn { color: var(--warn-fg); }
+
+.collision-badge {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--danger);
+  background: var(--err-bg);
+  border: 1px solid var(--err-bd);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.gripper-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  width: 100%;
+}
+.gripper-label { font-size: 12px; color: var(--dim); flex-shrink: 0; }
+.gripper-toggle {
+  display: flex;
+  flex: 1;
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+.gripper-btn {
+  flex: 1;
+  background: none;
+  border: none;
+  color: var(--dim);
+  border-radius: 7px;
+  padding: 5px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.gripper-btn.active { background: var(--accent-2); color: #0b1622; }
+
+.speed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--dim);
+}
+/* Thumb grande para que sea facil de agarrar en tablet/celular. accent-color
+   solo no alcanza en iOS Safari, hay que estilizar el thumb a mano. */
+input[type="range"] {
+  accent-color: var(--accent);
+  height: 28px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--panel-2);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  margin-top: -12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid #1a1408;
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--panel-2);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid #1a1408;
+}
+
+.speed-row input[type="range"] { flex: 1; }
+#speedVal { width: 42px; text-align: right; color: var(--text); font-weight: 600; }
+
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.step-label { font-size: 13px; color: var(--dim); flex-shrink: 0; }
+.step-toggle {
+  display: flex;
+  flex: 1;
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 4px;
+  gap: 4px;
+}
+.step-btn {
+  flex: 1;
+  min-width: 0; /* 4 botones (Grueso/Medio/Fino/Ultrafino) caben en paneles angostos */
+  background: none;
+  border: none;
+  color: var(--dim);
+  border-radius: 8px;
+  padding: 6px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.step-btn small { font-weight: 400; opacity: 0.8; }
+.step-btn.active { background: var(--accent); color: #1a1408; }
+
+.step-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.step-custom-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+.step-custom-row input[type="number"] {
+  width: 56px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 4px;
+  text-align: center;
+  font-size: 13px;
+  font-family: ui-monospace, monospace;
+}
+.step-unit { color: var(--dim); font-size: 13px; }
+
+.jog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.jog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 4px 8px;
+  gap: 4px;
+}
+
+.jog-label { font-weight: 700; font-size: 12px; width: 20px; }
+.jog-angle { font-family: ui-monospace, monospace; font-size: 11px; color: var(--dim); min-width: 38px; text-align: center; }
+
+.jog-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.jog-btn:active { background: var(--accent); border-color: var(--accent); }
+
+.btn-secondary {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-secondary.full { width: 100%; padding: 16px; font-size: 16px; font-weight: 700; }
+.btn-secondary:active { background: var(--accent-2); }
+
+.btn-add {
+  background: none;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.traj-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.traj-btn {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 10px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.traj-btn:active { border-color: var(--accent); }
+.traj-btn .traj-icon { font-size: 22px; }
+.traj-btn .traj-del {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--dim);
+  text-decoration: underline;
+}
+
+.log {
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--dim);
+  height: 60vh;          /* alto inicial; se puede agrandar o achicar arrastrando la esquina inferior derecha */
+  min-height: 120px;
+  max-height: none;
+  resize: vertical;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.log div { padding: 2px 0; border-bottom: 1px solid var(--hair); }
+.log .warn { color: var(--danger); }
+
+.real-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.real-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.real-token {
+  flex: 1;
+  min-width: 90px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.real-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+/* Bluetooth: lista de dispositivos para emparejar */
+.bt-unnamed { display: block; margin-top: 8px; font-size: 12px; color: var(--dim); }
+.bt-status { margin-top: 8px; font-size: 12px; color: var(--dim); min-height: 16px; }
+.bt-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.bt-item { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.bt-item.connected { border-color: var(--ok); }
+.bt-info { flex: 1 1 140px; min-width: 0; }
+.bt-name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.bt-mac { font-size: 10px; color: var(--dim); }
+.bt-tag { font-size: 10px; margin-left: 4px; color: var(--ok); }
+.bt-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.bt-actions button { font-size: 11px; padding: 4px 8px; }
+
+/* Tabla de puntos guardados (pestaña Control) */
+.pt-block { margin-top: 12px; }
+.pt-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.pt-hint { font-size: 11px; color: var(--dim); }
+.pt-toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.pt-toolbar button { font-size: 12px; padding: 6px 10px; }
+.pt-toolbar button:disabled { opacity: 0.4; cursor: default; }
+.pt-scroll { margin-top: 8px; overflow-x: auto; max-width: 100%; }
+.pt-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.pt-table th, .pt-table td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.pt-table th { color: var(--dim); font-weight: 600; font-size: 11px; }
+.pt-table .pt-n { text-align: center; color: var(--dim); }
+.pt-table .pt-grip { text-align: center; font-size: 11px; }
+.pt-table .pt-actions { text-align: right; }
+.pt-table .pt-actions button { font-size: 11px; padding: 2px 8px; margin-left: 4px; }
+.pt-table .pt-empty { text-align: center; color: var(--dim); white-space: normal; padding: 12px 6px; }
+.pt-table tr.playing td { background: rgba(255, 138, 61, 0.18); color: var(--text, inherit); }
+
+/* Prueba del control: trackpad en vivo y vibracion */
+.tp-block { margin-top: 16px; }
+.tp-pad { position: relative; aspect-ratio: 1920 / 941; width: 100%; max-width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--input-bg); overflow: hidden; transition: border-color 0.1s, background 0.1s; }
+.tp-pad.click { border-color: #ff8a3d; background: var(--click-bg); }
+.tp-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--dim); pointer-events: none; }
+.tp-dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #ff8a3d; box-shadow: 0 0 14px #ff8a3d; pointer-events: none; }
+.tp-dot.d1 { background: #3d9bff; box-shadow: 0 0 14px #3d9bff; }
+.tp-readout { margin-top: 6px; font-size: 12px; color: var(--dim); font-family: monospace; min-height: 16px; overflow-wrap: anywhere; }
+
+/* Guardar trayectoria con nombre / lista de trayectorias */
+.pt-namerow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.pt-namerow input { flex: 1 1 160px; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--input-bg); color: inherit; font-size: 13px; }
+.pt-namerow button { font-size: 12px; padding: 6px 10px; }
+.traj-btn .traj-count { font-size: 10px; color: var(--dim); }
+.traj-btn .traj-load { font-size: 10px; color: #3d9bff; cursor: pointer; text-decoration: underline; }
+.pt-toolbar button:disabled, #trajStopBtn:disabled { opacity: 0.4; cursor: default; }
+
+.coll-toggle { display: flex; margin-top: 10px; font-size: 12px; }
+
+/* Notificacion que se va sola (esquina inferior derecha de la pantalla) */
+/* Antes era una superposición flotante (position:fixed) que se desvanecía sola a los pocos segundos; ahora vive
+   DENTRO de .notif-panel (columna fija de la derecha) y se van acumulando: sin position:fixed, con scroll propio y
+   sin desvanecerse (showToast en app.js ya no las borra con un timeout). */
+.toast-host { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.toast { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-left: 4px solid #23b26d; border-radius: 12px; opacity: 0; transform: translateY(-10px); transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast-time { flex: none; font-size: 10px; color: var(--dim); align-self: flex-start; margin-top: 2px; }
+.toast-icon { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #23b26d; color: #05230f; display: grid; place-items: center; font-size: 17px; font-weight: 900; line-height: 1; }
+.toast-body { min-width: 0; }
+.toast-title { font-size: 14px; font-weight: 700; }
+.toast-text { margin-top: 2px; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+
+.pt-table .pt-pause { text-align: left; color: var(--warn-fg); font-weight: 600; }
+.pt-pause-input { width: 60px; margin: 0 4px; padding: 2px 4px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+
+/* Dibujo: pizarron. Aspect-ratio mas achatado (antes 2/1) y margenes mas chicos: Dibujo/Pintura tienen muchas
+   secciones apiladas y esta es la mas grande de todas, asi que achicarla es lo que mas espacio libera para que la
+   pestaña entre sin scroll. */
+.dib-board { width: 100%; aspect-ratio: 2.6 / 1; margin: 4px 0 5px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #f4f1ea; touch-action: none; }
+.dib-board canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.dib-setup { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 3px; }
+.dib-info { font-size: 12px; color: var(--dim); }
+.dib-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 5px 8px; margin: 4px 0; }
+/* min-width:0 es lo que deja que la columna se achique de verdad: sin esto, una celda con contenido ancho (el campo
+   "Girar", con sus botones ↺90°/↻90°/⇅180° de canto) empuja TODA la grilla mas ancha que el panel y aparece scroll
+   horizontal en vez de que esa celda simplemente ocupe menos o los botones bajen de renglon (ver .dib-rot-row abajo). */
+.dib-fields label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--dim); min-width: 0; }
+.dib-fields input { width: 100%; box-sizing: border-box; padding: 4px 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+
+/* Dibujo: texto */
+.dib-text { margin: 10px 0 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.dib-text .panel-title { margin-bottom: 6px; }
+.dib-text input[type="text"] { width: 100%; box-sizing: border-box; padding: 6px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+.dib-textrow { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.dib-textrow label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--dim); }
+.dib-textrow select, .dib-textrow input[type="number"] { padding: 4px 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; width: 110px; }
+.dib-sizes { display: flex; gap: 4px; }
+.dib-sizes button { font-size: 11px; padding: 4px 8px; }
+.dib-anchor { display: grid; grid-template-columns: repeat(3, 30px); gap: 3px; }
+/* Punto de referencia de "Fijar superficie" (Dibujo/Pintura): mismos 9 botones que el anclaje de Texto, pero en UNA
+   sola fila en vez de una matriz 3x3 — ahorra 2 filas de alto (pedido explícito: "que sea lineal, no una matriz"). */
+.dib-anchor-row { grid-template-columns: repeat(9, 26px); }
+.dib-anchor button, .dib-nudge button { padding: 4px 0; font-size: 13px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.dib-anchor button.active { background: #ff8a3d; color: #1a1207; border-color: #ff8a3d; }
+.dib-nudge { display: flex; align-items: center; gap: 4px; }
+.dib-nudge span { font-size: 11px; color: var(--dim); margin-right: 2px; }
+.dib-nudge button { width: 30px; }
+#tripodNudge { flex-wrap: wrap; margin: 6px 0; }
+#tripodNudge .tripod-axis { font-weight: 700; color: var(--text); margin-left: 8px; }
+#tripodNudge label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dim); margin-left: 8px; }
+#tripodNudge input[type="number"] { width: 56px; padding: 3px 5px; border-radius: 6px; border: 1px solid var(--line); background: var(--input-bg); color: var(--text); }
+.dib-info.warn { color: var(--danger); }
+
+/* Secciones secundarias colapsables (Importar DXF/SVG, Texto, Nivelar superficie en Dibujo/Pintura): arrancan
+   cerradas para que las pestañas quepan sin scroll — el contenido sigue ahí, solo hay que abrirlas cuando hacen
+   falta. Mismo <summary class="panel-title"> de siempre, con una flechita en vez del marcador por defecto. */
+.section-collapse { margin: 8px 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.section-collapse > summary { cursor: pointer; list-style: none; }
+.section-collapse > summary::-webkit-details-marker { display: none; }
+.section-collapse > summary.panel-title { margin-bottom: 0; }
+.section-collapse[open] > summary.panel-title { margin-bottom: 12px; }
+.section-collapse > summary.panel-title::before { content: "▸ "; }
+.section-collapse[open] > summary.panel-title::before { content: "▾ "; }
+
+/* Control: velocidad por motor */
+.jspeed { margin: 8px 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.jspeed summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.jspeed-row { display: grid; grid-template-columns: 86px 1fr 128px; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+.jspeed-row input[type="range"] { width: 100%; }
+.jspeed-name { color: var(--text); font-weight: 600; }
+.jspeed-val { color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
+.jspeed-row.changed .jspeed-val { color: #ff8a3d; }
+
+.jfeel { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.jfeel-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.jfeel .pt-toolbar button.active { background: #ff8a3d; color: #1a1207; border-color: #ff8a3d; }
+
+/* Dibujo: nivelacion y rotacion */
+.dib-level { margin: 6px 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 10px; }
+.dib-level .panel-title { margin-bottom: 4px; }
+.dib-rot-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.dib-rot-row input[type="number"] { width: 46px; min-width: 0; flex: 1 1 auto; }
+.dib-rot-buttons { display: flex; gap: 3px; flex-wrap: wrap; }
+.dib-rot-buttons button { font-size: 12px; padding: 3px 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; white-space: nowrap; }
+
+
+/* Boton de tema claro/oscuro, al lado del paro de emergencia */
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.theme-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.theme-btn:active { transform: scale(0.94); }
+
+/* Leyenda de la grilla del visor 3D */
+.grid-legend {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  z-index: 3;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  color: var(--dim);
+  background: color-mix(in srgb, var(--panel) 75%, transparent);
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+
+#preciseBtn.active { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+
+/* Avisos de error: mismo aviso flotante, con el icono en rojo */
+.toast.error { border-left: 4px solid var(--danger); }
+.toast.error .toast-icon { background: var(--danger); color: #fff; }
+.toast.error .toast-title { font-weight: 600; }
+
+.btn-add.active { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+
+/* Herramienta (pinza / marcador) */
+.tool-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; }
+.tool-label { font-size: 12px; color: var(--dim); white-space: nowrap; }
+.tool-row .step-toggle { flex: 1 1 200px; }
+.tool-len { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
+.tool-len input { width: 64px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--input-bg); color: var(--text); }
+.tool-total { flex-basis: 100%; font-size: 10.5px; color: var(--dim); }
+
+.tool-len[hidden] { display: none; }
+.tool-len select { padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--input-bg); color: var(--text); }
+
+[hidden] { display: none !important; }
+
+/* Herramienta: la fila del selector no se mueve; las opciones van en su propia fila (altura fija para que no salte el resto) */
+.tool-row { justify-content: center; flex-wrap: nowrap; }
+.tool-row .step-toggle { flex: 0 1 auto; }
+.tool-opts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; margin-top: 4px; min-height: 32px; }
+.tool-opts .tool-total { flex-basis: auto; }
+.tool-opts .btn-add { padding: 5px 10px; }
+.tool-total-row { text-align: center; margin-top: 2px; }
+.tool-total-row .tool-total { font-size: 10.5px; color: var(--dim); }
+
+/* Selector de herramienta: botones con mas aire (el de pasos usa los mismos estilos pero mas compactos) */
+#toolToggle { gap: 10px; padding: 6px 8px; }
+#toolToggle .step-btn { flex: 0 0 auto; min-width: 0; padding: 8px 18px; font-size: 12.5px; white-space: nowrap; }
+
+/* Selector del plano de dibujo */
+.dib-plane { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px 12px; margin: 4px 0; }
+#dibPlaneToggle { gap: 10px; padding: 6px 8px; }
+#dibPlaneToggle .step-btn { flex: 0 0 auto; min-width: 0; padding: 8px 18px; font-size: 12.5px; white-space: nowrap; }
+
+/* Selector de color (Pintura): que se vea como un cuadrito de color, no como un input de texto estirado */
+.dib-color input[type="color"] {
+  padding: 2px;
+  height: 30px;
+  width: 100%;
+  cursor: pointer;
+}
+
+/* Bloqueo de la interfaz mientras se reproduce una secuencia (Dibujar/Pintar/Recorrer área/Trayectorias/Libre): todo
+   queda inerte salvo Detener, el paro de emergencia (en el header, fuera de <main>) y el tema claro/oscuro. Se apunta a
+   cada boton/input/select por separado (no a un contenedor con opacity): asi el visor 3D (que no es ninguno de esos
+   elementos) queda intacto sin exceptuarlo a mano, y el boton Detener (excluido con :not) nunca se atenua — con
+   opacity en un contenedor padre, un hijo no puede "des-atenuarse": la opacidad se aplica a todo el subarbol junto. */
+body.busy-lock .tabs,
+body.busy-lock .dib-board {
+  pointer-events: none;
+  opacity: 0.5;
+}
+body.busy-lock main :is(button, input, select):not([data-stop-btn]) {
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+/* BUG DE CASCADA arreglado (mismo patron que ya paso con .status-cam-row): este bloque de "modo compacto" vivía
+   arriba, adentro del primer @media(min-width:760px), pero para CASI TODOS sus selectores (.panel, .panel-title,
+   .jog-*, .traj-*, .btn-secondary.full, .log, etc.) la regla BASE (sin @media) está declarada mas abajo en este
+   mismo archivo — y a igual especificidad, en CSS gana la ÚLTIMA declarada en el texto, el @media no da prioridad
+   por si solo. Entonces esta "achicada" nunca se aplicaba en pantalla ancha (excepto para .topbar/main, que sí
+   estaban declaradas antes) — quedaba SIEMPRE el tamaño grande de mobile. Por eso Dibujo/Pintura no entraban sin
+   scroll por mas que se acortaran márgenes puntuales: el padding real de cada .panel, cada boton .btn-secondary.full,
+   etc. era mas grande de lo que parecía en el codigo. Fix: este bloque se movió ACÁ (el final del archivo), después
+   de TODAS las reglas base que toca, para que gane de verdad. Si se agrega una regla nueva a este bloque, hay que
+   asegurarse de que su selector base este declarado ANTES de este punto del archivo (o agregar la base tambien acá). */
+@media (min-width: 760px) {
+  .topbar { padding: 6px 16px; }
+  main { padding: 8px 16px; gap: 10px; }
+  .panel { padding: 6px 10px; }
+  .panel-title, .panel-title-row { margin-bottom: 3px; font-size: 11px; }
+  .arm-3d { min-height: 120px; }
+  .pose-readout { margin-top: 4px; padding: 3px 10px; }
+  .backend-badge, .collision-badge, .gripper-row { margin-top: 4px; }
+  .speed-row { margin-bottom: 3px; }
+  .step-row { margin-bottom: 3px; }
+  .step-custom-row { margin-bottom: 3px; }
+  .jog-grid { gap: 4px; margin-bottom: 5px; }
+  .jog-row { padding: 3px 8px; }
+  .jog-btn { width: 26px; height: 26px; font-size: 14px; }
+  .jog-label { font-size: 12px; }
+  .btn-secondary.full { padding: 12px; font-size: 15px; }
+  .traj-grid { gap: 4px; }
+  .traj-btn { padding: 5px 4px; gap: 2px; }
+  .traj-btn .traj-icon { font-size: 14px; }
+  .log { font-size: 11px; }
+  .tab-panel[data-panel="consola"]:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .estop { padding: 6px 12px; font-size: 10px; }
+}

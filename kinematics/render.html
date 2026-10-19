@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e14; overflow: hidden; }
+  #c { width: 100vw; height: 100vh; display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { loadRobotModel, JOINT_LINK_ORDER, MESH_LIFT_MM } from "./robotModel.js?v=5";
+
+const JOINT_LABELS = ["J1", "J2", "J3", "J4", "J5", "J6"];
+const AXIS_COLOR = 0xffb020;
+const ARROW_LEN = 160;
+
+function makeLabelSprite(text) {
+  const canvas = document.createElement("canvas");
+  const size = 128;
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, size, size);
+  ctx.font = "bold 64px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = "rgba(11,14,20,0.9)";
+  ctx.strokeText(text, size / 2, size / 2);
+  ctx.fillStyle = "#ffe08a";
+  ctx.fillText(text, size / 2, size / 2);
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(60, 60, 1);
+  sprite.renderOrder = 999;
+  return sprite;
+}
+
+async function main() {
+  const canvas = document.getElementById("c");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(2);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x0b0e14, 1);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 1, 5000);
+  camera.position.set(950, 700, 1050);
+  camera.lookAt(0, 420, 0);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+  const key = new THREE.DirectionalLight(0xffffff, 1.1);
+  key.position.set(600, 900, 500);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xaad4ff, 0.4);
+  fill.position.set(-500, 300, -400);
+  scene.add(fill);
+
+  // Grilla de referencia (en coordenadas de ESCENA, Y arriba) — mismo plano que la base del brazo.
+  const grid = new THREE.GridHelper(1400, 14, 0x334, 0x223);
+  grid.position.y = 0.1;
+  scene.add(grid);
+
+  const model = await loadRobotModel();
+  scene.add(model.meshRoot);
+  // Semitransparente: que se vea la cadena cinematica (flechas/esferas) incluso donde quedan
+  // tapadas por una pieza desde este angulo de camara.
+  for (const name of Object.keys(model.meshes)) {
+    model.meshes[name].material.transparent = true;
+    model.meshes[name].material.opacity = 0.55;
+  }
+
+  // Un color distinto por joint, en el mismo orden J1..J6 (coincide con la leyenda del README).
+  const COLORS = [0xff5a5a, 0xffb020, 0xf5e642, 0x4ade80, 0x38bdf8, 0xc084fc];
+  for (let i = 0; i < JOINT_LINK_ORDER.length; i++) {
+    const name = JOINT_LINK_ORDER[i];
+    const pivot = model.jointPivot[name];
+    if (!pivot) continue;
+    const color = COLORS[i % COLORS.length];
+
+    const dir = pivot.axisWorldZero.clone().normalize();
+    const arrow = new THREE.ArrowHelper(dir, pivot.pos, ARROW_LEN, color, ARROW_LEN * 0.28, ARROW_LEN * 0.16);
+    model.meshRoot.add(arrow);
+
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(10, 16, 16), new THREE.MeshBasicMaterial({ color }));
+    sphere.position.copy(pivot.pos);
+    model.meshRoot.add(sphere);
+
+    const label = makeLabelSprite(JOINT_LABELS[i]);
+    label.position.copy(pivot.pos).addScaledVector(dir, ARROW_LEN + 50);
+    model.meshRoot.add(label);
+  }
+
+  renderer.render(scene, camera);
+  window.__shotReady = true;
+}
+main();
+</script>
+</body>
+</html>

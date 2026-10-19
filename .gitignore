@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+*.egg-info/
+
+# Secrets / local config
+.env
+*.log
+
+# Runtime files created by gpiozero/lgpio
+.lgd-nfy0
+
+# OS cruft
+.DS_Store
+Thumbs.db

@@ -1,0 +1,121 @@
+{
+ "base_link": {
+  "parent": null,
+  "jointType": "fixed",
+  "origin_xyz_mm": [
+   0,
+   0,
+   0
+  ],
+  "axis": null,
+  "mesh": "meshes/base_link.stl"
+ },
+ "hombro": {
+  "parent": "base_link",
+  "jointType": "continuous",
+  "jointName": "J1",
+  "origin_xyz_mm": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "axis": [
+   0.0,
+   0.0,
+   -1.0
+  ],
+  "lower_deg": null,
+  "upper_deg": null,
+  "mesh": "meshes/hombro.stl"
+ },
+ "brazo": {
+  "parent": "hombro",
+  "jointType": "revolute",
+  "jointName": "J2",
+  "origin_xyz_mm": [
+   39.9,
+   0.0,
+   160.7
+  ],
+  "axis": [
+   1.0,
+   0.0,
+   0.0
+  ],
+  "lower_deg": -125.0,
+  "upper_deg": 125.0,
+  "mesh": "meshes/brazo.stl"
+ },
+ "antebrazo": {
+  "parent": "brazo",
+  "jointType": "revolute",
+  "jointName": "J3",
+  "origin_xyz_mm": [
+   39.9,
+   0.0,
+   430.7
+  ],
+  "axis": [
+   1.0,
+   0.0,
+   0.0
+  ],
+  "lower_deg": -160.0,
+  "upper_deg": 160.0,
+  "mesh": "meshes/antebrazo.stl"
+ },
+ "codo1": {
+  "parent": "antebrazo",
+  "jointType": "revolute",
+  "jointName": "J4",
+  "origin_xyz_mm": [
+   39.9,
+   0.0,
+   630.4
+  ],
+  "axis": [
+   -1.0,
+   0.0,
+   0.0
+  ],
+  "lower_deg": -140.0,
+  "upper_deg": 140.0,
+  "mesh": "meshes/codo1.stl"
+ },
+ "codo2": {
+  "parent": "codo1",
+  "jointType": "continuous",
+  "jointName": "J5",
+  "origin_xyz_mm": [
+   39.9,
+   0.0,
+   692.6
+  ],
+  "axis": [
+   0.0,
+   0.0,
+   1.0
+  ],
+  "lower_deg": null,
+  "upper_deg": null,
+  "mesh": "meshes/codo2.stl"
+ },
+ "union_gripper": {
+  "parent": "codo2",
+  "jointType": "continuous",
+  "jointName": "J6",
+  "origin_xyz_mm": [
+   -17.4,
+   0.0,
+   781.2
+  ],
+  "axis": [
+   -1.0,
+   0.0,
+   0.0
+  ],
+  "lower_deg": null,
+  "upper_deg": null,
+  "mesh": "meshes/union_gripper.stl"
+ }
+}

@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>Control Cobot</title>
+<link rel="manifest" href="manifest.json" />
+<script>
+  // Tema antes de pintar (evita el parpadeo oscuro -> claro): guardado en el navegador, oscuro por defecto.
+  try { if (localStorage.getItem("cobot_theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}
+</script>
+<link rel="stylesheet" href="style.css?v=98" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon">🦾</span>
+    <div>
+      <h1>Control Cobot <span class="dim">70cm</span></h1>
+      <div id="statusBadge" class="status-badge sim">⏳ Verificando conexión con el brazo...</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button id="langBtn" class="theme-btn" type="button" title="Switch language / Cambiar idioma" aria-label="Switch language">🌐 ES</button>
+    <button id="themeBtn" class="theme-btn" type="button" title="Cambiar entre tema claro y oscuro" aria-label="Cambiar tema">🌙</button>
+    <button id="estopBtn" class="estop">⏹ PARO<br />EMERGENCIA</button>
+  </div>
+</header>
+
+<main>
+
+  <nav class="tabs tab-sidebar" id="controlTabs">
+    <button class="tab-btn active" data-tab="control">🕹️ Control</button>
+    <button class="tab-btn" data-tab="trayectorias">📋 Trayectorias</button>
+    <button class="tab-btn" data-tab="libre">🆓 Libre</button>
+    <button class="tab-btn" data-tab="dibujo">✏️ Dibujo</button>
+    <button class="tab-btn" data-tab="pintura">🎨 Pintura</button>
+    <button class="tab-btn" data-tab="tripode">🎥 Trípode</button>
+    <button class="tab-btn" data-tab="gcode">🖊️ G-code</button>
+    <button class="tab-btn" data-tab="bluetooth">📶 Bluetooth</button>
+    <button class="tab-btn" data-tab="consola">🖥️ Consola</button>
+  </nav>
+
+  <section class="panel arm-panel">
+    <div class="arm-3d" id="armCanvas">
+      <div class="model-loading" id="modelLoading">
+        <div class="model-loading-spinner"></div>
+        <div>Cargando modelo 3D...</div>
+      </div>
+    </div>
+    <div class="pose-readout" id="poseReadout">X: 0mm &nbsp; Y: 0mm &nbsp; Z: 0mm</div>
+
+    <div class="gripper-row">
+      <span class="gripper-label">🤏 Pinza</span>
+      <div class="gripper-toggle" id="gripperToggle">
+        <button class="gripper-btn" data-open="0">Cerrar</button>
+        <button class="gripper-btn active" data-open="1">Abrir</button>
+      </div>
+    </div>
+
+    <div class="dib-info">🖊 Herramienta: Pinza (el marcador está en la pestaña Dibujo, y la brocha/rodillo/aerógrafo en Pintura)</div>
+
+    <div class="backend-badge" id="backendBadge">⏳ backend: verificando...</div>
+    <div class="real-row">
+      <label class="real-toggle"><input type="checkbox" id="realToggle" /> 🔌 Motores reales</label>
+      <input type="password" id="realToken" class="real-token" placeholder="token" autocomplete="off" />
+      <button id="realSyncBtn" class="btn-add" title="Declara que los motores están físicamente en la pose que muestra la app">📍 Sincronizar</button>
+    </div>
+    <div class="real-row">
+      <button id="realUnsyncBtn" class="btn-add" title="El backend olvida en que pose estan los motores: no los mueve hasta volver a sincronizar">⛔ Desincronizar</button>
+      <button id="homeViewBtn" class="btn-add" title="Lleva SOLO el modelo de la pantalla a Home, sin mover los motores (aunque estén activados)">🏠 Home solo pantalla</button>
+    </div>
+    <div class="real-hint" id="realHint"></div>
+    <div class="collision-badge" id="collisionBadge" hidden>⚠️ Riesgo de colisión: partes del brazo se estarían tocando</div>
+  </section>
+
+  <div class="controls-col">
+
+    <div class="tab-panels-scroll">
+
+    <section class="panel tab-panel" data-panel="control">
+      <div class="panel-title">Movimiento guiado (Jog)</div>
+      <div class="speed-row">
+        <label for="speed">Velocidad</label>
+        <input type="range" id="speed" min="10" max="100" value="40" />
+        <span id="speedVal">40%</span>
+      </div>
+      <details class="jspeed" id="jspeedBox">
+        <summary>⚙️ Velocidad por motor (afinar)</summary>
+        <p class="free-hint">Tope de velocidad de cada motor, en RPM del eje, desde el mínimo hasta el máximo que soporta. Rige para el jog, las trayectorias y el dibujo, y se guarda en la Raspberry. Necesita el token de "Motores reales".</p>
+        <div id="jspeedRows"></div>
+        <div class="jfeel">
+          <div class="jfeel-title">🎮 Respuesta del mando (jog)</div>
+          <p class="free-hint">Qué tan directo responde el brazo al mando. Rampa corta = arranca y frena más rápido (más brusco); cola corta = se detiene antes al soltar. Los 0.3 s de arranque los pone Klipper y no se pueden quitar.</p>
+          <div class="pt-toolbar" id="jfeelPresets">
+            <button class="btn-add" data-ramp="0.2" data-look="0.15">Suave</button>
+            <button class="btn-add" data-ramp="0.1" data-look="0.08">Media</button>
+            <button class="btn-add" data-ramp="0.05" data-look="0.05">Directa</button>
+          </div>
+          <div class="jspeed-row"><span class="jspeed-name">Rampa</span><input type="range" id="jfeelRamp" min="0.03" max="1.5" step="0.01" /><span class="jspeed-val" id="jfeelRampVal"></span></div>
+          <div class="jspeed-row"><span class="jspeed-name">Cola</span><input type="range" id="jfeelLook" min="0.04" max="1.0" step="0.01" /><span class="jspeed-val" id="jfeelLookVal"></span></div>
+        </div>
+        <div class="pt-toolbar">
+          <button id="jspeedResetBtn" class="btn-add" title="Vuelve a los valores del archivo de configuración">↺ Restablecer</button>
+          <span class="dib-info" id="jspeedInfo"></span>
+        </div>
+      </details>
+      <div class="step-row">
+        <span class="step-label">Paso</span>
+        <div class="step-toggle" id="stepToggle">
+          <button class="step-btn" data-deg="40">Grueso<br /><small>40°</small></button>
+          <button class="step-btn" data-deg="10">Medio<br /><small>10°</small></button>
+          <button class="step-btn active" data-deg="1">Fino<br /><small>1°</small></button>
+          <button class="step-btn" data-deg="0.1">Ultrafino<br /><small>0.1°</small></button>
+        </div>
+      </div>
+      <div class="step-custom-row">
+        <input type="range" id="stepSlider" min="0.1" max="90" step="0.1" value="1" />
+        <input type="number" id="stepInput" min="0.1" max="1000" step="0.1" value="1" />
+        <span class="step-unit">°</span>
+      </div>
+      <div class="jog-grid" id="jogGrid"></div>
+      <button id="homeBtn" class="btn-secondary full">🏠 Ir a Home</button>
+      <div class="real-row">
+        <div class="backend-badge" id="gamepadBadge">⏳ Control: verificando...</div>
+        <button id="gamepadConnectBtn" class="btn-add" title="El mando se conecta solo; usa esto si quedo desconectado y no volvio en unos segundos">🔌 Conectar control</button>
+      </div>
+      <button id="gamepadModeBtn" class="btn-secondary full" title="Tambien se cicla con el boton Options del mando">🎮 Modo mando: <span id="gamepadModeLabel">Articulación</span></button>
+      <button id="preciseBtn" class="btn-secondary full" title="Tambien se activa con Triángulo del mando (fuera de la pestaña Dibujo). Encendido: cada toque del stick mueve un paso (el Paso elegido: Ultrafino 0.1, Fino 1, Medio 10, Grueso 40; grados o mm) y no hay movimiento continuo.">🎯 Modo preciso: <span id="preciseLabel">apagado</span></button>
+      <p class="free-hint" id="orbitModeInfo" hidden></p>
+      <label class="real-toggle coll-toggle"><input type="checkbox" id="collisionRumbleToggle" checked /> 📳 Vibrar el control cuando hay colisión</label>
+    </section>
+
+    <section class="panel tab-panel" data-panel="trayectorias" hidden>
+      <div class="panel-title-row">
+        <div class="panel-title">Trayectorias guardadas</div>
+        <div class="pt-toolbar">
+          <button id="trajStopBtn" class="btn-add" disabled data-stop-btn>⏹ Detener</button>
+          <button id="trajClearAllBtn" class="btn-add" title="Borra todas las trayectorias, incluidas las predefinidas">🗑 Borrar todas</button>
+          <button id="trajRestoreBtn" class="btn-add" title="Vuelve a mostrar Home, Pick, Place y Wave" hidden>↩ Restaurar predefinidas</button>
+          <button id="addTrajBtn" class="btn-add" title="Guarda solo la pose actual del brazo">+ Pose actual</button>
+        </div>
+      </div>
+      <div class="traj-grid" id="trajGrid"></div>
+    </section>
+
+    <section class="panel tab-panel" data-panel="libre" hidden>
+      <div class="panel-title">Modo libre — grabar secuencia</div>
+      <p class="free-hint">Mové el brazo (con el mando o desde la pestaña Control) y guardá cada punto con Cuadrado (□) y una pausa con el clic del trackpad (o el botón Pausa). Al reproducir, el brazo pasa por todos los puntos sin frenar; solo se detiene en las pausas. Al final reproducí la secuencia, o guardala con un nombre para tenerla siempre en la pestaña Trayectorias.</p>
+      <div class="pt-block pt-block-free">
+        <div class="pt-head">
+          <div class="panel-title">📍 Puntos guardados</div>
+          <span class="pt-hint">Cuadrado (□) guarda un punto · clic del trackpad agrega una pausa</span>
+        </div>
+        <div class="pt-toolbar">
+          <button id="ptSaveBtn" class="btn-add" title="Guarda la pose actual (igual que Cuadrado en el mando)">💾 Guardar</button>
+          <button id="ptPauseBtn" class="btn-add" title="Agrega una pausa (igual que presionar el trackpad del mando)">⏸ Pausa</button>
+          <button id="ptPlayBtn" class="btn-secondary">▶ Reproducir</button>
+          <button id="ptStopBtn" class="btn-add" disabled data-stop-btn>⏹ Detener</button>
+          <button id="ptClearBtn" class="btn-add">🗑 Limpiar</button>
+        </div>
+        <div class="pt-namerow">
+          <input type="text" id="ptNameInput" maxlength="40" placeholder="Nombre de la trayectoria (ej. Abrir grifo)" autocomplete="off" />
+          <button id="ptSaveTrajBtn" class="btn-secondary" title="Guarda todos los puntos de la tabla como una trayectoria con nombre (pestaña Trayectorias)">🎬 Guardar trayectoria</button>
+        </div>
+        <div class="pt-scroll">
+          <table class="pt-table">
+            <thead><tr><th>#</th><th>J1</th><th>J2</th><th>J3</th><th>J4</th><th>J5</th><th>J6</th><th>Pinza</th><th></th></tr></thead>
+            <tbody id="ptBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel tab-panel" data-panel="dibujo" hidden>
+      <div class="panel-title-row">
+        <div class="panel-title">Dibujo — pizarrón</div>
+        <button id="dibInfoBtn" class="btn-add" type="button" title="Cómo se usa esta sección">ℹ️ Info</button>
+      </div>
+      <p class="free-hint" id="dibInfoText" hidden>Dibujá con el trackpad del mando (o con el mouse/dedo sobre el pizarrón); al levantar el dedo termina el trazo. 1) Llevá el lápiz a la superficie con el mando (L2/R2 mueven Z) y presioná Triángulo (△) o "Fijar Z=0": esa altura es Z = 0 y ese punto es el centro del dibujo. El recuadro rojo del 3D es el área del dibujo: antes de fijar Z=0 sigue a la pinza, y "Recorrer área" marca el borde del recuadro con el lápiz (baja y sube en Z, como un trazo) para que veas dónde va a escribir. 2) Tocá "Dibujar" y el brazo lo hace en X/Y a esa altura, levantando el lápiz entre trazos. Mientras dibuja, el mando solo mueve la cámara (stick derecho o flechas) y no puede mover los motores; Círculo (○) o el botón Detener lo frenan.</p>
+
+      <div class="tool-row">
+        <span class="tool-label">🖊 Marcador</span>
+        <div class="step-toggle" id="toolToggle">
+          <button class="step-btn active" data-tool="marcador" title="Marcador/esfero tomado de costado por la pinza, como lo haría una mano (perpendicular a la pinza)">Marcador ⟂</button>
+          <button class="step-btn" data-tool="linea" title="Marcador en línea con la pinza (sale de los dedos hacia adelante)">Marcador ∥</button>
+          <button class="step-btn" data-tool="ejes" title="Muestra en la punta un eje XYZ (X rojo, Y verde, Z azul) fijo a la pinza, para guiar el movimiento relativo a la pinza o al mundo">Ejes</button>
+        </div>
+      </div>
+      <div class="tool-opts">
+        <label class="tool-len" id="toolLenWrap" hidden>sobresale <input type="number" id="toolMarkerMm" min="0" max="400" step="1" value="70" /> mm</label>
+        <label class="tool-len" id="toolGripWrap" hidden>agarre a <input type="number" id="toolGripMm" min="0" max="300" step="1" value="100" /> mm del pivote</label>
+        <label class="tool-len" id="toolSideWrap" hidden>hacia
+          <select id="toolSide" title="Lado de la pinza hacia el que apunta la punta del marcador (la J6 gira la pinza sobre su eje)">
+            <option value="down">abajo</option>
+            <option value="up">arriba</option>
+            <option value="left">un lado</option>
+            <option value="right">el otro lado</option>
+          </select>
+        </label>
+      </div>
+      <div class="tool-total-row"><span class="tool-total" id="toolTotal"></span></div>
+
+      <!-- dibWhiteboardMovable: se MUEVE a la pestaña Pintura (ver updateWhiteboardPlacement en app.js) cuando la
+           herramienta activa es Brocha o Aerógrafo-trazo, para poder dibujar el trazo ahí mismo sin pasar por esta
+           pestaña. Los botones [data-dib-only] (Dibujar/Recorrer área/Perpendicular/Detener con MARCADOR) se ocultan
+           ahí: Pintura ya tiene los suyos propios (pntPlayBtn/pntFrameBtn/pntAlignBtn/pntStopBtn) para ejecutar con
+           la herramienta de pintura. -->
+      <div id="dibWhiteboardMovable">
+        <div class="dib-board"><canvas id="dibCanvas" width="1000" height="385"></canvas></div>
+        <div class="pt-toolbar">
+          <button id="dibPlayBtn" class="btn-secondary" data-dib-only>▶ Dibujar con el brazo</button>
+          <button id="dibFrameBtn" class="btn-add" data-dib-only title="Marca el borde del recuadro rojo: el lápiz baja al papel, recorre el rectángulo y sube (queda en verde solo el recuadro)">⬜ Recorrer área</button>
+          <button id="toolAlignBtn" class="btn-add align-btn" data-dib-only type="button" hidden title="Lleva la herramienta a apuntar perpendicular a la superficie de dibujo (la muñeca J6 y el brazo se acomodan con un movimiento suave)">⊥ Perpendicular</button>
+          <button id="dibUndoBtn" class="btn-add">↩ Deshacer trazo</button>
+          <button id="dibClearBtn" class="btn-add">🗑 Borrar todo</button>
+          <button id="dibCleanTrailBtn" class="btn-add" title="Borra solo los trazos verdes (lo que el brazo ya marcó); no toca lo del pizarrón">🧹 Limpiar</button>
+          <button id="dibPreviewBtn" class="btn-add" title="Pone o quita lo naranja del 3D: recorrido del área, trazos guardados y texto por agregar">👁 Preview</button>
+          <button id="dibStopBtn" class="btn-add" data-dib-only data-stop-btn>⏹ Detener</button>
+        </div>
+      </div>
+      <details class="section-collapse dib-text dib-import">
+        <summary class="panel-title">📂 Importar DXF / SVG</summary>
+        <div class="dib-textrow">
+          <button id="dibImportBtn" class="btn-secondary" type="button">📂 Subir DXF / SVG</button>
+          <input type="file" id="dibImportFile" accept=".dxf,.svg,image/svg+xml" hidden />
+          <label>Ancho del dibujo (mm)
+            <input type="number" id="dibImportWidth" min="0" step="1" placeholder="auto (ajusta al pizarrón)" />
+          </label>
+          <label><input type="checkbox" id="dibImportReplace" /> Reemplazar lo que hay en el pizarrón</label>
+        </div>
+        <div class="dib-info" id="dibImportInfo">Se agrega centrado en el pizarrón. SVG: paths, formas y grupos con transformaciones (los textos hay que convertirlos a trazados). DXF ASCII: líneas, polilíneas, arcos, círculos, elipses, splines y bloques. "Deshacer trazo" quita la última importación completa.</div>
+      </details>
+      <details class="section-collapse dib-text">
+        <summary class="panel-title">🔤 Texto</summary>
+        <input type="text" id="dibText" maxlength="80" placeholder="Escribí lo que quieras (ej. HOLA MUNDO)" autocomplete="off" />
+        <div class="dib-textrow">
+          <label>Letra
+            <select id="dibFamily">
+              <option value="palitos">Palitos (MAYÚSCULAS)</option>
+              <option value="imprenta">Imprenta (minúsculas)</option>
+              <option value="cursiva">Cursiva ligada (pegada)</option>
+            </select>
+          </label>
+          <label>Estilo
+            <select id="dibFont">
+              <option value="normal">Normal</option>
+              <option value="cursiva">Inclinada</option>
+              <option value="ancha">Ancha</option>
+              <option value="condensada">Condensada</option>
+              <option value="negrita">Negrita</option>
+            </select>
+          </label>
+          <label>Tamaño (mm)
+            <input type="number" id="dibTextSize" min="8" max="250" step="1" value="40" />
+          </label>
+          <div class="dib-sizes" id="dibSizes">
+            <button class="btn-add" data-size="20">Chico</button>
+            <button class="btn-add" data-size="40">Medio</button>
+            <button class="btn-add" data-size="70">Grande</button>
+          </div>
+        </div>
+        <div class="dib-textrow">
+          <div class="dib-anchor" id="dibAnchor" title="Ubicación del texto en el área de dibujo">
+            <button data-ax="0" data-ay="0">↖</button><button data-ax="1" data-ay="0">↑</button><button data-ax="2" data-ay="0">↗</button>
+            <button data-ax="0" data-ay="1">←</button><button data-ax="1" data-ay="1" class="active">●</button><button data-ax="2" data-ay="1">→</button>
+            <button data-ax="0" data-ay="2">↙</button><button data-ax="1" data-ay="2">↓</button><button data-ax="2" data-ay="2">↘</button>
+          </div>
+          <div class="dib-nudge" id="dibNudge" title="Mover el texto de a 10 mm">
+            <span>Ajustar</span>
+            <button data-dx="-10" data-dy="0">◀</button><button data-dx="0" data-dy="-10">▲</button><button data-dx="0" data-dy="10">▼</button><button data-dx="10" data-dy="0">▶</button>
+          </div>
+          <button id="dibTextAddBtn" class="btn-secondary">➕ Agregar al pizarrón</button>
+        </div>
+        <div class="dib-info" id="dibTextInfo"></div>
+      </details>
+      <div class="dib-plane">
+        <span class="tool-label">📐 Plano de dibujo</span>
+        <div class="step-toggle" id="dibPlaneToggle">
+          <button class="step-btn active" data-plane="mesa" title="Papel horizontal: el lápiz apunta hacia abajo">Mesa</button>
+          <button class="step-btn" data-plane="techo" title="Dibujar en el techo: el lápiz apunta hacia arriba">Techo</button>
+          <button class="step-btn" data-plane="pared" title="Dibujar en la pared del frente: el lápiz apunta horizontal, hacia la pared">Pared frente</button>
+          <button class="step-btn" data-plane="pinza" title="El recuadro queda flotando en el espacio, perpendicular a hacia donde apunte la pinza en ese momento — no fijo a la mesa/techo/pared">Perpendicular a la pinza</button>
+        </div>
+      </div>
+      <div class="dib-setup">
+        <button id="dibSetZBtn" class="btn-add" title="Fija la superficie donde el lápiz la está tocando (en la mesa: Z=0) y ese punto del recuadro según el punto de referencia elegido, según el plano elegido (igual que Triángulo en el mando)">📍 Fijar superficie aquí (△)</button>
+        <span class="dib-info" id="dibZInfo">Z=0 sin fijar</span>
+      </div>
+      <div class="dib-plane">
+        <span class="tool-label">📍 El punto donde fijes queda en:</span>
+        <div class="dib-anchor dib-anchor-row" id="dibOriginAnchor" title="Qué punto del recuadro queda exactamente donde toques con 'Fijar superficie aquí' (y qué describen los campos Centro X/Y): por defecto el centro, pero puede ser una esquina o un borde si te resulta más práctico.">
+          <button data-ax="0" data-ay="0">↖</button><button data-ax="1" data-ay="0">↑</button><button data-ax="2" data-ay="0">↗</button>
+          <button data-ax="0" data-ay="1">←</button><button data-ax="1" data-ay="1" class="active">●</button><button data-ax="2" data-ay="1">→</button>
+          <button data-ax="0" data-ay="2">↙</button><button data-ax="1" data-ay="2">↓</button><button data-ax="2" data-ay="2">↘</button>
+        </div>
+      </div>
+      <details class="section-collapse dib-level">
+        <summary class="panel-title">🧭 Nivelar superficie</summary>
+        <p class="free-hint">Si la hoja o la mesa no queda perfectamente pareja, el lápiz aprieta más de un lado que del otro. Llevá el lápiz a 3 o más puntos bien separados de la superficie (por ejemplo, las esquinas) y capturá cada uno: con 3 o más, el brazo calcula la inclinación y la compensa en todo el dibujo.</p>
+        <div class="pt-toolbar">
+          <button id="dibLevelAddBtn" class="btn-add" title="Guarda la altura actual del lápiz como un punto de la superficie real">📍 Capturar punto aquí</button>
+          <button id="dibLevelClearBtn" class="btn-add">🗑 Borrar nivelación</button>
+        </div>
+        <div class="dib-info level-info" id="dibLevelInfo">Sin nivelar: se usa Z=0 como plano parejo.</div>
+      </details>
+      <div class="dib-fields">
+        <label>Centro X <input type="number" id="dibCx" step="1" /></label>
+        <label>Centro Y <input type="number" id="dibCy" step="1" /></label>
+        <label>Ancho (mm) <input type="number" id="dibWidth" min="20" max="800" step="10" value="455" /></label>
+        <label>Alto (mm) <input type="number" id="dibHeight" min="20" max="800" step="10" value="227" /></label>
+        <label>Levantar (mm) <input type="number" id="dibLift" min="3" max="80" step="1" value="15" /></label>
+        <label>Girar (°)
+          <div class="dib-rot-row">
+            <input type="number" id="dibRot" min="0" max="359" step="1" value="0" />
+            <div id="dibRotButtons" class="dib-rot-buttons">
+              <button data-rot="-90" title="Girar 90° a la izquierda">↺</button>
+              <button data-rot="90" title="Girar 90° a la derecha">↻</button>
+              <button data-rot="180" title="Girar 180°">⇅</button>
+            </div>
+          </div>
+        </label>
+      </div>
+      <p class="free-hint">La vista previa naranja en el recuadro rojo del 3D muestra lo que se va a escribir, sin mover el brazo: si el brazo quedó montado mirando hacia otro lado de la mesa y el texto se ve invertido, usá "Girar" hasta que calce con la hoja real.</p>
+      <div class="dib-info" id="dibInfo"></div>
+    </section>
+
+    <section class="panel tab-panel" data-panel="pintura" hidden>
+      <div class="panel-title-row">
+        <div class="panel-title">Pintura — brocha, rodillo y aerógrafo</div>
+        <button id="pntInfoBtn" class="btn-add" type="button" title="Cómo se usa esta sección">ℹ️ Info</button>
+      </div>
+      <p class="free-hint" id="pntInfoText" hidden>Pinta la MISMA superficie que Dibujo (el plano y "Fijar superficie" son compartidos: si ya fijaste la mesa/techo/pared en Dibujo, acá ya está lista). La Brocha pinta un trazo (el mismo pizarrón de Dibujo: dibujalo acá mismo con el trackpad, el mouse o el dedo, o traé uno que ya hayas hecho en Dibujo), de canto, siguiendo la dirección del trazo. El Rodillo y el Aerógrafo cubren TODO el recuadro rojo en franjas paralelas, en vez de un trazo a mano. El Aerógrafo también puede "escribir" un trazo (el toggle de Modo, más abajo) en vez de cubrir toda el área. L1/R1 giran J6 a mano (igual que en modo Articulación), para darle la orientación que haga falta al rodillo o la brocha (por ejemplo si el rodillo está montado horizontal pero pintás en vertical). Los gatillos L2/R2 siguen moviendo Z, sin cambios.</p>
+
+      <button id="pntGamepadModeBtn" class="btn-secondary full" title="Igual que en Control: también se cicla con el botón Options del mando">🎮 Modo mando: <span id="pntGamepadModeLabel">Articulación</span></button>
+
+      <div class="dib-plane">
+        <span class="tool-label">🖌️ Herramienta</span>
+        <div class="step-toggle" id="pntToolToggle">
+          <button class="step-btn active" data-tool="brocha" title="Pinta los trazos del pizarrón de Dibujo, de canto, siguiendo la dirección de cada trazo">Brocha</button>
+          <button class="step-btn" data-tool="rodillo" title="Cubre todo el recuadro en franjas paralelas, con el rodillo de canto perpendicular a cada franja">Rodillo</button>
+          <button class="step-btn" data-tool="aerografo" title="Cubre todo el recuadro en franjas paralelas, sin tocar la superficie (a una distancia fija)">Aerógrafo</button>
+        </div>
+      </div>
+
+      <!-- El pizarrón de Dibujo se muda acá (ver updateWhiteboardPlacement en app.js) mientras la Brocha esté activa. -->
+      <div id="pntWhiteboardSlot"></div>
+
+      <div class="dib-fields" id="pntBrochaFields">
+        <label>Ancho de la brocha (mm) <input type="number" id="pntBrochaWidth" min="5" max="120" step="1" value="25" /></label>
+        <label>Sobresale (mm) <input type="number" id="pntBrochaLen" min="20" max="300" step="1" value="80" /></label>
+        <label class="dib-color">Color <input type="color" id="pntBrochaColor" value="#e8590c" /></label>
+      </div>
+      <div class="dib-fields" id="pntRodilloFields" hidden>
+        <label>Ancho del rodillo (mm) <input type="number" id="pntRodilloWidth" min="20" max="600" step="10" value="180" /></label>
+        <label>Grosor (radio, mm) <input type="number" id="pntRodilloRadius" min="5" max="80" step="1" value="22" /></label>
+        <label>Sobresale (mm) <input type="number" id="pntRodilloLen" min="20" max="400" step="1" value="120" /></label>
+        <label>Traslape (%) <input type="number" id="pntOverlap" min="0" max="80" step="5" value="20" /></label>
+        <label class="dib-color">Color <input type="color" id="pntRodilloColor" value="#1971c2" /></label>
+      </div>
+      <div class="dib-fields" id="pntAerografoFields" hidden>
+        <label>Ancho de boquilla (mm) <input type="number" id="pntBoquillaWidth" min="5" max="300" step="5" value="60" /></label>
+        <label>Distancia (mm) <input type="number" id="pntStandoff" min="10" max="400" step="5" value="50" /></label>
+        <label>Pasadas <input type="number" id="pntPasses" min="1" max="10" step="1" value="2" /></label>
+        <label class="dib-color">Color <input type="color" id="pntAerografoColor" value="#2f9e44" /></label>
+      </div>
+
+      <div class="dib-plane" id="pntAxisWrap">
+        <span class="tool-label">↕ Dirección de las franjas</span>
+        <div class="step-toggle" id="pntAxisToggle">
+          <button class="step-btn active" data-axis="v" title="Franjas verticales: el brazo recorre de arriba a abajo, avanzando a lo ancho">Vertical</button>
+          <button class="step-btn" data-axis="h" title="Franjas horizontales: el brazo recorre de lado a lado, avanzando a lo alto">Horizontal</button>
+        </div>
+      </div>
+      <div class="dib-plane">
+        <span class="tool-label">🪣 Recarga (esquina de inicio)</span>
+        <div class="step-toggle" id="pntCornerToggle">
+          <button class="step-btn active" data-corner="tl" title="Empieza arriba a la izquierda">↖ Arriba izq.</button>
+          <button class="step-btn" data-corner="tr" title="Empieza arriba a la derecha">↗ Arriba der.</button>
+          <button class="step-btn" data-corner="bl" title="Empieza abajo a la izquierda">↙ Abajo izq.</button>
+          <button class="step-btn" data-corner="br" title="Empieza abajo a la derecha">↘ Abajo der.</button>
+        </div>
+      </div>
+      <div class="dib-info" id="pntInfo"></div>
+
+      <div class="dib-plane">
+        <span class="tool-label">📐 Plano de dibujo</span>
+        <div class="step-toggle" id="pntPlaneToggle">
+          <button class="step-btn active" data-plane="mesa" title="Superficie horizontal: la herramienta apunta hacia abajo">Mesa</button>
+          <button class="step-btn" data-plane="techo" title="Pintar el techo: la herramienta apunta hacia arriba">Techo</button>
+          <button class="step-btn" data-plane="pared" title="Pintar la pared del frente: la herramienta apunta horizontal, hacia la pared">Pared frente</button>
+          <button class="step-btn" data-plane="pinza" title="El recuadro queda flotando en el espacio, perpendicular a hacia donde apunte la herramienta en ese momento — no fijo a la mesa/techo/pared">Perpendicular a la pinza</button>
+        </div>
+      </div>
+      <div class="dib-setup">
+        <button id="pntSetZBtn" class="btn-add" title="Fija la superficie donde la herramienta la está tocando y ese punto del recuadro según el punto de referencia elegido, según el plano elegido (igual que Triángulo en el mando)">📍 Fijar superficie aquí (△)</button>
+        <span class="dib-info" id="pntZInfo">Z=0 sin fijar</span>
+      </div>
+      <div class="dib-plane">
+        <span class="tool-label">📍 El punto donde fijes queda en:</span>
+        <div class="dib-anchor dib-anchor-row" id="pntOriginAnchor" title="Qué punto del recuadro queda exactamente donde toques con 'Fijar superficie aquí' (y qué describen los campos Centro X/Y): por defecto el centro, pero puede ser una esquina o un borde si te resulta más práctico.">
+          <button data-ax="0" data-ay="0">↖</button><button data-ax="1" data-ay="0">↑</button><button data-ax="2" data-ay="0">↗</button>
+          <button data-ax="0" data-ay="1">←</button><button data-ax="1" data-ay="1" class="active">●</button><button data-ax="2" data-ay="1">→</button>
+          <button data-ax="0" data-ay="2">↙</button><button data-ax="1" data-ay="2">↓</button><button data-ax="2" data-ay="2">↘</button>
+        </div>
+      </div>
+      <details class="section-collapse dib-level">
+        <summary class="panel-title">🧭 Nivelar superficie</summary>
+        <p class="free-hint">Si la hoja o la mesa no queda perfectamente pareja, la herramienta aprieta más de un lado que del otro (o el aerógrafo/rodillo queda a distinta distancia). Llevá la punta a 3 o más puntos bien separados de la superficie (por ejemplo, las esquinas) y capturá cada uno: es la MISMA nivelación de Dibujo, vale para cualquier herramienta.</p>
+        <div class="pt-toolbar">
+          <button id="pntLevelAddBtn" class="btn-add" title="Guarda la altura actual de la herramienta como un punto de la superficie real">📍 Capturar punto aquí</button>
+          <button id="pntLevelClearBtn" class="btn-add">🗑 Borrar nivelación</button>
+        </div>
+        <div class="dib-info level-info" id="pntLevelInfo">Sin nivelar: se usa Z=0 como plano parejo.</div>
+      </details>
+      <div class="dib-fields">
+        <label>Centro X <input type="number" id="pntCx" step="1" /></label>
+        <label>Centro Y <input type="number" id="pntCy" step="1" /></label>
+        <label>Ancho (mm) <input type="number" id="pntWidth" min="20" max="800" step="10" value="455" /></label>
+        <label>Alto (mm) <input type="number" id="pntHeight" min="20" max="800" step="10" value="227" /></label>
+        <label>Levantar (mm) <input type="number" id="pntLift" min="3" max="80" step="1" value="15" /></label>
+        <label>Girar (°)
+          <div class="dib-rot-row">
+            <input type="number" id="pntRot" min="0" max="359" step="1" value="0" />
+            <div id="pntRotButtons" class="dib-rot-buttons">
+              <button data-rot="-90" title="Girar 90° a la izquierda">↺</button>
+              <button data-rot="90" title="Girar 90° a la derecha">↻</button>
+              <button data-rot="180" title="Girar 180°">⇅</button>
+            </div>
+          </div>
+        </label>
+      </div>
+
+      <div class="pt-toolbar">
+        <button id="pntPlayBtn" class="btn-secondary">🖌️ Pintar con el brazo</button>
+        <button id="pntFrameBtn" class="btn-add" title="Marca el borde del recuadro rojo con la herramienta (baja y sube, como un trazo)">⬜ Recorrer área</button>
+        <button id="pntAlignBtn" class="btn-add align-btn" type="button" hidden title="Lleva la herramienta a apuntar perpendicular a la superficie, la muñeca y el brazo se acomodan con un movimiento suave">⊥ Perpendicular</button>
+        <button id="pntStopBtn" class="btn-add" data-stop-btn>⏹ Detener</button>
+      </div>
+    </section>
+
+    <section class="panel tab-panel" data-panel="tripode" hidden>
+      <div class="panel-title-row">
+        <div class="panel-title">Trípode — el brazo sostiene la cámara</div>
+        <button id="tripodInfoBtn" class="btn-add" type="button" title="Cómo se usa esta sección">ℹ️ Info</button>
+      </div>
+      <p class="free-hint" id="tripodInfoText" hidden>El brazo sostiene un teléfono/cámara y la mueve SIEMPRE mirando a un punto objetivo fijo (como un punto de fuga), SIN tocarlo nunca: 1) Al entrar a esta pestaña el punto objetivo (rojo) se ubica solo, apuntando hacia donde miraba la cámara a la distancia de abajo — corregilo a mano con "Ajustar objetivo" o con el mando hasta que quede justo sobre el objeto. 2) Elegí un Movimiento: Órbita sigue un ARCO curvo a distancia constante; Acercamiento/Alejamiento viaja recto hacia o desde el objetivo; Paneo viaja en LÍNEA RECTA de un ángulo a otro (la cuerda del arco, corta camino en vez de curvar). 3) Configurá Distancia y Altura (Altura controla si filmás desde arriba -picado- o desde abajo -contrapicado-) y el Ángulo/Distancia inicial y final. «📍 Usar posición actual como arranque» copia dónde está la cámara ahora; «📷 Ir al arranque» mueve la cámara ahí sin grabar, para ver el encuadre antes. La línea naranja punteada en el visor muestra el recorrido completo antes de moverse. 4) «Grabar movimiento» ejecuta ese recorrido exacto.</p>
+
+      <div class="dib-setup">
+        <label class="tool-len">¿A qué distancia está el objeto? (mm, aprox.) <input type="number" id="tripodAimDistance" min="50" max="3000" step="10" value="500" title="Se usa una sola vez para ubicar el objetivo solo, al entrar a esta pestaña. Después corregilo a mano con Ajustar objetivo o el mando."/></label>
+        <span class="dib-info" id="tripodTargetInfo">Objetivo sin fijar</span>
+      </div>
+      <div class="dib-nudge" id="tripodNudge" title="Corrige el punto objetivo (el punto rojo) a mano si el cálculo automático no quedó exacto — puede estar un poco más lejos o más cerca de lo esperado.">
+        <span>Ajustar objetivo</span>
+        <span class="tripod-axis">X</span><button data-axis="x" data-dir="-1">−</button><button data-axis="x" data-dir="1">+</button>
+        <span class="tripod-axis">Y</span><button data-axis="y" data-dir="-1">−</button><button data-axis="y" data-dir="1">+</button>
+        <span class="tripod-axis">Z</span><button data-axis="z" data-dir="-1">−</button><button data-axis="z" data-dir="1">+</button>
+        <label>Paso (mm) <input type="number" id="tripodNudgeStep" min="1" max="200" step="1" value="20" /></label>
+      </div>
+      <button id="tripodJogBtn" class="btn-add" type="button" title="Con esto prendido, el stick izquierdo y los gatillos del mando mueven el punto objetivo (X/Y/Z) en vez del brazo">🎮 Mover objetivo con el mando</button>
+
+      <div class="dib-plane">
+        <span class="tool-label">🎬 Movimiento</span>
+        <div class="step-toggle" id="tripodMoveToggle">
+          <button class="step-btn active" data-move="orbita" title="La cámara gira alrededor del objetivo siguiendo un ARCO curvo, a distancia y altura constantes">Órbita</button>
+          <button class="step-btn" data-move="dolly" title="La cámara se acerca o se aleja del objetivo en línea recta, de frente">Acercamiento/Alejamiento</button>
+          <button class="step-btn" data-move="paneo" title="Viaja en LINEA RECTA del punto inicial al final (la cuerda del arco, no el arco) — un barrido lateral, no una curva">Paneo</button>
+        </div>
+      </div>
+      <p class="free-hint">Órbita sigue el ARCO (curva) a distancia constante; Paneo va en LÍNEA RECTA de un punto al otro (corta camino, como una barrida lateral). Los dos giran alrededor del mismo Ángulo inicial/final, y los dos siguen mirando siempre al objetivo.</p>
+
+      <div class="dib-plane">
+        <span class="tool-label">📱 Video</span>
+        <div class="step-toggle" id="tripodOrientToggle">
+          <button class="step-btn active" data-orient="vertical" title="El video sale parado (retrato), como si sostuvieras el celular de pie">Vertical</button>
+          <button class="step-btn" data-orient="horizontal" title="El video sale acostado (paisaje), como si sostuvieras el celular de lado">Horizontal</button>
+        </div>
+      </div>
+      <p class="free-hint">Esto NO cambia el ángulo con el que la cámara mira al objetivo (eso depende de la Altura y de dónde esté el brazo) — solo gira el celular sobre su propio eje para que el video quede parado o acostado.</p>
+
+      <div class="dib-fields">
+        <label id="tripodRadiusWrap">Distancia (mm) <input type="number" id="tripodRadius" min="50" max="2000" step="10" value="300" title="Qué tan lejos del objetivo (el radio/diámetro de la órbita)"/></label>
+        <label id="tripodAzimuthWrap" hidden>Ángulo (°) <input type="number" id="tripodAzimuth" min="-360" max="360" step="1" value="0" title="Ángulo fijo alrededor del objetivo durante el acercamiento/alejamiento"/></label>
+        <label>Altura (°) <input type="number" id="tripodElevation" min="-80" max="80" step="1" value="20" title="Positivo = filma desde arriba (picado), negativo = filma desde abajo (contrapicado)"/></label>
+        <label>Sobresale cámara (mm) <input type="number" id="tripodCamLen" min="0" max="300" step="1" value="60" title="Cuánto asoma la cámara desde la pinza"/></label>
+      </div>
+
+      <div class="dib-fields" id="tripodOrbitWrap">
+        <label>Ángulo inicial (°) <input type="number" id="tripodOrbitFrom" min="-720" max="720" step="1" value="0" title="De dónde arranca el giro"/></label>
+        <label>Ángulo final (°) <input type="number" id="tripodOrbitTo" min="-720" max="720" step="1" value="90" title="Hasta dónde llega el giro"/></label>
+      </div>
+      <div id="tripodDollyWrap" hidden>
+        <div class="dib-plane">
+          <span class="tool-label">↔️ Dirección</span>
+          <div class="step-toggle" id="tripodDollyDirToggle">
+            <button class="step-btn active" data-dir="acercar" title="La cámara termina más cerca del objetivo de lo que arrancó">Acercarse</button>
+            <button class="step-btn" data-dir="alejar" title="La cámara termina más lejos del objetivo de lo que arrancó">Alejarse</button>
+          </div>
+        </div>
+        <div class="dib-fields">
+          <label>Distancia 1 (mm) <input type="number" id="tripodDollyFrom" min="50" max="2000" step="10" value="300" title="A qué distancia del objetivo arranca"/></label>
+          <label>Distancia 2 (mm) <input type="number" id="tripodDollyTo" min="50" max="2000" step="10" value="150" title="A qué distancia del objetivo termina"/></label>
+        </div>
+      </div>
+      <div class="pt-toolbar">
+        <button id="tripodUseCurrentBtn" class="btn-add" title="Copia la posición actual de la cámara al campo de arranque del movimiento elegido">📍 Usar posición actual como arranque</button>
+        <button id="tripodGoBtn" class="btn-add" title="Mueve la cámara al punto de arranque configurado, sin grabar ningún movimiento">📷 Ir al arranque</button>
+      </div>
+      <p class="free-hint">La línea naranja punteada en el visor 3D muestra el recorrido que se va a grabar, con un punto en el arranque — se actualiza sola al cambiar estos números, antes de mover el brazo.</p>
+
+      <div class="dib-fields">
+        <label>Duración (s) <input type="number" id="tripodDuration" min="0" max="7200" step="1" value="0" title="0 = lo más rápido y seguro posible. Poné un número de segundos para hacer el recorrido más lento (nunca más rápido) — útil para timelapses, por ejemplo un paneo u órbita bien lenta."/></label>
+      </div>
+
+      <div class="pt-toolbar">
+        <button id="tripodPlayBtn" class="btn-secondary">🎥 Grabar movimiento</button>
+        <button id="tripodStopBtn" class="btn-add" data-stop-btn>⏹ Detener</button>
+      </div>
+    </section>
+
+    <section class="panel tab-panel" data-panel="gcode" hidden>
+      <div class="panel-title">Trazar G-code (modo plotter)</div>
+      <p class="free-hint">Con lápiz esto traza el recorrido del G-code sobre una superficie — no es impresión 3D real (no extruye), pero es la misma mecánica que usarías si más adelante montas un extrusor.</p>
+      <input type="file" id="gcodeFile" accept=".gcode,.nc,.txt" class="gcode-file" />
+      <div class="gcode-offsets">
+        <label>Offset X <input type="number" id="gcodeOffsetX" value="0" /></label>
+        <label>Offset Y <input type="number" id="gcodeOffsetY" value="0" /></label>
+        <label>Offset Z <input type="number" id="gcodeOffsetZ" value="200" /></label>
+        <label>Escala % <input type="number" id="gcodeScale" value="100" /></label>
+      </div>
+      <div class="gcode-info" id="gcodeInfo">Sin archivo cargado.</div>
+      <div class="free-actions">
+        <button id="tracePlayBtn" class="btn-secondary">▶️ Trazar</button>
+        <button id="traceStopBtn" class="btn-add" data-stop-btn>⏹️ Detener</button>
+      </div>
+    </section>
+
+    <section class="panel tab-panel" data-panel="bluetooth" hidden>
+      <div class="panel-title">Bluetooth — emparejar el control</div>
+      <p class="free-hint">1) Poné el mando en modo emparejamiento (mantené PS + Share hasta que la barra parpadee rápido en blanco). 2) Tocá "Buscar". 3) Tocá "Emparejar" en el mando. Usa el mismo token de "Motores reales".</p>
+      <div class="free-actions">
+        <button id="btScanBtn" class="btn-secondary">🔍 Buscar dispositivos</button>
+        <button id="btRefreshBtn" class="btn-add">🔄 Ver lista</button>
+      </div>
+      <label class="bt-unnamed"><input type="checkbox" id="btShowUnnamed" /> Mostrar dispositivos sin nombre</label>
+      <div class="bt-status" id="btStatus"></div>
+      <div class="bt-list" id="btList"></div>
+
+      <div class="tp-block">
+        <div class="panel-title">🎮 Prueba del control</div>
+        <p class="free-hint">Tocá el trackpad del mando (hasta 2 dedos, y presionalo para hacer clic): se dibuja acá en vivo. Los botones hacen vibrar el mando.</p>
+        <div class="tp-pad" id="tpPad">
+          <div class="tp-dot" id="tpDot0" hidden></div>
+          <div class="tp-dot d1" id="tpDot1" hidden></div>
+          <span class="tp-label" id="tpLabel">Trackpad del mando</span>
+        </div>
+        <div class="tp-readout" id="tpReadout">Sin dedos</div>
+        <div class="pt-toolbar">
+          <button class="btn-secondary rumble-btn" data-preset="debil">〰 Débil</button>
+          <button class="btn-secondary rumble-btn" data-preset="fuerte">📳 Fuerte</button>
+          <button class="btn-secondary rumble-btn" data-preset="ambos">💥 Ambos</button>
+          <button class="btn-secondary rumble-btn" data-preset="doble">✌ Doble</button>
+          <button class="btn-secondary rumble-btn" data-preset="alerta">🚨 Alerta</button>
+          <button id="collisionTestBtn" class="btn-add" title="Dispara la misma vibración que una colisión">⚠️ Probar aviso de colisión</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel tab-panel" data-panel="consola" hidden>
+      <div class="panel-title">Consola</div>
+      <div class="log" id="log"></div>
+    </section>
+
+    </div>
+
+    <!-- Barra fija abajo de la columna derecha, visible sin importar la pestaña activa: a la izquierda info que
+         vale para cualquier pestaña (modo mando/preciso/velocidad, ya interactivos en Control), a la derecha la
+         cámara web de la Raspberry (ver webcam.py en el backend). -->
+    <div class="status-cam-row">
+      <div class="global-status">
+        <div class="global-status-item"><span class="tool-label">🎮 Modo mando</span><strong id="globalModeLabel">Articulación</strong></div>
+        <div class="global-status-item"><span class="tool-label">🎯 Modo preciso</span><strong id="globalPreciseLabel">apagado</strong></div>
+        <div class="global-status-item"><span class="tool-label">⚡ Velocidad</span><strong id="globalSpeedLabel">40%</strong></div>
+        <button id="webcamToggleBtn" class="btn-add" type="button">📷 Cámara: encendida</button>
+      </div>
+      <div class="webcam-box" id="webcamBox">
+        <img id="webcamImg" src="/api/webcam/stream" alt="Cámara web" />
+        <div class="webcam-offline" id="webcamOffline">📷 Sin cámara</div>
+      </div>
+    </div>
+
+  </div>
+
+  <aside class="panel notif-panel">
+    <div class="panel-title-row">
+      <div class="panel-title">Notificaciones</div>
+      <button id="notifClearBtn" class="btn-add">🗑 Limpiar</button>
+    </div>
+    <div id="toastHost" class="toast-host" aria-live="polite"></div>
+  </aside>
+
+</main>
+
+<script>
+  // Si el modulo principal (app.js) falla al cargar (ej. un import roto),
+  // esto lo deja visible en pantalla en vez de fallar en silencio.
+  function fatalError(msg) {
+    const el = document.getElementById("log");
+    if (!el) return;
+    const line = document.createElement("div");
+    line.className = "warn";
+    line.textContent = `[ERROR] ${msg}`;
+    el.prepend(line);
+  }
+  window.addEventListener("error", (e) => fatalError(e.message));
+  window.addEventListener("unhandledrejection", (e) => fatalError(String(e.reason)));
+</script>
+<script type="module">
+  import { setupI18n } from "./i18n.js?v=1";
+  setupI18n();
+</script>
+<script type="module" src="app.js?v=119"></script>
+</body>
+</html>
