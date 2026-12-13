@@ -2818,6 +2818,22 @@ const RO_AREA = 10, RO_PREVIEW = 11, RO_FRAME_PREVIEW = 12, RO_TRAIL = 14;
 const PREVIEW_KEY = "cobot_drawing_preview_v1";
 let previewOn = true;
 let importUndo = null; // { endLen, count }: la ultima importacion de DXF/SVG, para que "Deshacer trazo" la quite entera
+
+// Mueve (en mm, sobre el plano del pizarron) solo la ultima importacion de DXF/SVG, la misma que rastrea importUndo.
+// Igual que "Deshacer trazo": solo funciona si no se agrego nada despues de esa importacion (el largo de drawing.strokes
+// tiene que coincidir con importUndo.endLen), si no, se desconoce que parte del arreglo es la importacion.
+function nudgeImport(dxMm, dyMm) {
+  if (!importUndo || drawing.strokes.length !== importUndo.endLen) {
+    return log("Para moverlo, importá el archivo de nuevo (se puede mover justo despues de importar)", true);
+  }
+  const dx = dxMm / drawing.w, dy = dyMm / drawing.h;
+  for (let i = importUndo.endLen - importUndo.count; i < importUndo.endLen; i++) {
+    for (const pt of drawing.strokes[i]) { pt.x += dx; pt.y += dy; }
+  }
+  persistDrawing();
+  renderDrawing();
+  updateDrawingArea();
+}
 try { previewOn = localStorage.getItem(PREVIEW_KEY) !== "0"; } catch {}
 const drawTrail = { line: null, pos: null, n: 0, last: null, on: false, down: false };
 
@@ -4301,6 +4317,13 @@ function setupDrawing() {
     try { localStorage.setItem(PREVIEW_KEY, previewOn ? "1" : "0"); } catch {}
     paintPreviewBtn();
     updateDrawingArea();
+  });
+
+  document.getElementById("dibImportNudgeButtons").querySelectorAll("button").forEach((b) => {
+    b.addEventListener("click", () => {
+      const step = parseFloat(document.getElementById("dibImportNudgeStep").value) || 5;
+      nudgeImport(Number(b.dataset.dx) * step, Number(b.dataset.dy) * step);
+    });
   });
 
   document.getElementById("dibLevelAddBtn").addEventListener("click", addLevelPoint);

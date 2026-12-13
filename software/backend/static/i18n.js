@@ -154,8 +154,13 @@ const DICT = {
   "Ancho del dibujo (mm)": "Drawing width (mm)",
   "auto (ajusta al pizarrón)": "auto (fits the whiteboard)",
   "Reemplazar lo que hay en el pizarrón": "Replace what's on the whiteboard",
-  "Se agrega centrado en el pizarrón. SVG: paths, formas y grupos con transformaciones (los textos hay que convertirlos a trazados). DXF ASCII: líneas, polilíneas, arcos, círculos, elipses, splines y bloques. \"Deshacer trazo\" quita la última importación completa.":
-    "Added centered on the whiteboard. SVG: paths, shapes and groups with transforms (text must be converted to paths first). ASCII DXF: lines, polylines, arcs, circles, ellipses, splines and blocks. \"Undo stroke\" removes the last whole import.",
+  "Mover paso (mm)": "Move step (mm)",
+  "Mover hacia arriba": "Move up",
+  "Mover hacia abajo": "Move down",
+  "Mover hacia la izquierda": "Move left",
+  "Mover hacia la derecha": "Move right",
+  "Se agrega centrado en el pizarrón. Los botones de flechas mueven lo último importado (funciona justo después de subir el archivo; si hacés otra cosa en el medio, volvé a subirlo para poder moverlo). SVG: paths, formas y grupos con transformaciones (los textos hay que convertirlos a trazados). DXF ASCII: líneas, polilíneas, arcos, círculos, elipses, splines y bloques. \"Deshacer trazo\" quita la última importación completa.":
+    "Added centered on the whiteboard. The arrow buttons move the last file you imported (works right after uploading; if you do anything else in between, upload it again to be able to move it). SVG: paths, shapes and groups with transforms (text must be converted to paths first). ASCII DXF: lines, polylines, arcs, circles, ellipses, splines and blocks. \"Undo stroke\" removes the last whole import.",
   "🔤 Texto": "🔤 Text",
   "Escribí lo que quieras (ej. HOLA MUNDO)": "Write whatever you want (e.g. HELLO WORLD)",
   "Letra": "Font",
