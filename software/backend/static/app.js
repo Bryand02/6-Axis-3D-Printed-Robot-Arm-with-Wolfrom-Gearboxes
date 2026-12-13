@@ -2969,6 +2969,11 @@ function loadDrawing() {
     if (d.orient && d.orient.xAxis && d.orient.yAxis && d.orient.zAxis) drawing.orient = d.orient;
     if (Array.isArray(d.levelPoints)) {
       drawing.levelPoints = d.levelPoints.filter((p) => p && [p.x, p.y, p.z].every(Number.isFinite));
+      // BUG real: antes se restauraban los PUNTOS pero nunca se recalculaba el plano ajustado (levelPlane) a partir
+      // de ellos — drawingFrame usa levelPlane, no levelPoints, asi que al recargar la pagina la nivelacion dejaba
+      // de aplicarse en silencio (se veian los puntos pero "no hacian nada"/la info de nivelacion mostraba el
+      // mensaje de "no alcanza para definir un plano" aunque los puntos fueran validos).
+      drawing.levelPlane = fitPlane(drawing.levelPoints);
     }
   } catch {}
 }
@@ -3241,12 +3246,13 @@ function setDrawingPlane(name) {
   if (!PLANE_NAMES.includes(name) || name === drawing.plane) return;
   if (sequencePlaying) return log("No se puede cambiar de plano mientras se dibuja", true);
   drawing.plane = name;
-  // El origen (Z=0, centro), la orientacion y la nivelacion eran de la superficie anterior: hay que volver a fijarlos tocando
-  // la nueva con el lapiz.
+  // El origen (Z=0) y la orientacion eran de la superficie anterior: hay que volver a fijarlos tocando la nueva con
+  // el lapiz. La nivelacion NO se borra: son puntos en coordenadas ABSOLUTAS del mundo (ver addLevelPoint), asi que
+  // sigue siendo valida si se vuelve a esta misma Mesa mas tarde — y mientras tanto no se usa para nada (la
+  // nivelacion solo aplica con plane==="mesa", ver addLevelPoint/el uso en drawingFrame), asi que no molesta en los
+  // otros planos. Antes se borraba siempre ademas, lo que obligaba a re-nivelar cada vez que se tocaba el selector.
   drawing.z0 = null;
   drawing.orient = null;
-  drawing.levelPoints = [];
-  drawing.levelPlane = null;
   resetDrawTrail();
   persistDrawing();
   updateDrawingFields();
@@ -3279,13 +3285,15 @@ function setDrawingOrigin() {
   // refOrigin = tip (el punto recien tocado), no el origen viejo: en "pared" decide de que lado esta el brazo, y el
   // offset del anclaje es chico comparado a la escala del cuarto, asi que da lo mismo cual de los dos se use.
   setOriginFromAnchorPoint(tip.x, tip.y, tip.z, tip);
-  const hadLevel = drawing.levelPoints.length > 0;
-  drawing.levelPoints = [];
-  drawing.levelPlane = null;
+  // La nivelacion (levelPoints/levelPlane) YA NO se borra aca: esos puntos estan en coordenadas ABSOLUTAS del mundo
+  // (ver addLevelPoint), no relativas al Z=0 — la correccion que aplican (ver su uso en drawingFrame) se recalcula
+  // sola contra el Z=0 que sea en cada momento, asi que vuelver a fijar la superficie (por ej. para ajustar el punto
+  // de referencia) no invalida la nivelacion ya hecha. Antes se borraba siempre, obligando a re-nivelar cada vez que
+  // se tocaba "Fijar superficie" — eso era lo que reportó el usuario como "pierdo la nivelacion al darle play".
   persistDrawing();
   updateDrawingFields();
   const pt = anchorPointWorld();
-  log(`📍 ${drawing.plane === "mesa" ? "Z=0" : `Superficie (${PLANE_LABELS[drawing.plane].toLowerCase()})`} fijado: altura ${drawing.z0.toFixed(1)} mm, punto de referencia (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) mm${hadLevel ? " (se borró la nivelación anterior: medía contra el Z=0 viejo)" : ""}`);
+  log(`📍 ${drawing.plane === "mesa" ? "Z=0" : `Superficie (${PLANE_LABELS[drawing.plane].toLowerCase()})`} fijado: altura ${drawing.z0.toFixed(1)} mm, punto de referencia (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) mm`);
   showToast({ title: drawing.plane === "mesa" ? "Z = 0 fijado" : "Superficie fijada", text: `Punto de referencia (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) mm`, icon: "📍" });
 }
 
