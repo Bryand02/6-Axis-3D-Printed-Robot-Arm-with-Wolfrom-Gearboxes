@@ -2,7 +2,7 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/STLLoader.js";
 import { forwardKinematics, inverseKinematics, inverseKinematicsLeveled, inverseKinematicsTool, inverseKinematicsToolRoll, toolWorldOf, JOINT_RANGE_DEG } from "./kinematics.js?v=14";
-import { loadRobotModel, setJointAngles, JOINT_LINK_ORDER, MESH_LIFT_MM } from "./robotModel.js?v=6";
+import { loadRobotModel, setJointAngles, JOINT_LINK_ORDER, MESH_LIFT_MM } from "./robotModel.js?v=7";
 import { planSyncMove, JOINT_LIMITS } from "./trajectoryPlanner.js?v=1";
 import { planSmoothRun } from "./smoothPath.js?v=2";
 import { strokesToTargets, frameTargets } from "./drawingPath.js?v=4";
@@ -930,10 +930,14 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.update();
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
 dirLight.position.set(300, 600, 400);
 scene.add(dirLight);
+// Luz de relleno desde el lado opuesto: sin esto, el lado que no mira a dirLight se veía chato/opaco.
+const fillLight = new THREE.DirectionalLight(0xffffff, 0.45);
+fillLight.position.set(-400, 300, -300);
+scene.add(fillLight);
 
 // Tema claro/oscuro: el CSS cambia con <html data-theme> (variables en style.css); aca solo hay que recolorear la
 // grilla de la escena 3D (el fondo del visor es un degradado CSS). Se guarda en el navegador (cobot_theme).

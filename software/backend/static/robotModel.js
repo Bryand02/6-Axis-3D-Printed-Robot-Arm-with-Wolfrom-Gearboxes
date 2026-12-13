@@ -112,7 +112,7 @@ export async function loadRobotModel() {
             (geometry) => {
               geometry.computeVertexNormals();
               const color = LINK_COLORS[name] ?? DEFAULT_COLOR;
-              const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.55 }));
+              const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.28 }));
               // Sin offset: la malla ya viene bien colocada tal cual.
               meshZero[name] = { pos: new THREE.Vector3(0, 0, 0), quat: new THREE.Quaternion() };
               meshRoot.add(mesh);
