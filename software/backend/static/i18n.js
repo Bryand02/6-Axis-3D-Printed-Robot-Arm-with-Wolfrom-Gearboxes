@@ -149,6 +149,8 @@ const DICT = {
   "🧹 Limpiar": "🧹 Clean",
   "Pone o quita lo naranja del 3D: recorrido del área, trazos guardados y texto por agregar": "Toggles the orange 3D preview: the area's path, saved strokes and text to be added",
   "👁 Preview": "👁 Preview",
+  "🎥 Centrar": "🎥 Center",
+  "Volver a seguir el brazo automaticamente con la camara": "Go back to having the camera auto-follow the arm",
   "📂 Importar DXF / SVG": "📂 Import DXF / SVG",
   "📂 Subir DXF / SVG": "📂 Upload DXF / SVG",
   "Ancho del dibujo (mm)": "Drawing width (mm)",

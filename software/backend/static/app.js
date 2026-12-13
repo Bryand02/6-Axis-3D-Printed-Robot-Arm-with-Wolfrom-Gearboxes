@@ -930,6 +930,30 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.update();
 
+// Camara libre: autoFrame() (mas abajo) va recentrando y acercando/alejando la camara para que el brazo
+// siempre quepa en pantalla mientras se mueve — util para el jog normal, pero si el usuario ya esta
+// manejando la camara a mano (zoom con la rueda, arrastre con el mouse, o el stick derecho del mando) eso
+// peleaba contra cualquier zoom/paneo manual y la camara "volvia sola" al encuadre automatico en cada paso
+// del movimiento. Con esta bandera, en cuanto el usuario toca la camara se suspende el auto-encuadre por
+// completo (no solo se atenua) hasta que el mismo usuario pide volver con el boton "🎥 Centrar".
+let cameraFollowSuspended = false;
+const camRecenterBtn = document.createElement("button");
+camRecenterBtn.type = "button";
+camRecenterBtn.className = "cam-recenter-btn";
+camRecenterBtn.title = "Volver a seguir el brazo automaticamente con la camara";
+camRecenterBtn.textContent = "🎥 Centrar";
+container.appendChild(camRecenterBtn);
+function setCameraFollowSuspended(v) {
+  cameraFollowSuspended = v;
+  camRecenterBtn.classList.toggle("active", v);
+}
+camRecenterBtn.addEventListener("click", () => {
+  setCameraFollowSuspended(false);
+  snapFrameNext = true;
+  updateArmVisual();
+});
+controls.addEventListener("start", () => setCameraFollowSuspended(true));
+
 scene.add(new THREE.AmbientLight(0xffffff, 0.75));
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
 dirLight.position.set(300, 600, 400);
@@ -1555,6 +1579,7 @@ function findCollisions(p) {
 // a lo largo de esa misma direccion y recentra el punto que mira.
 let snapFrameNext = true; // la proxima vez, saltar directo al encuadre en vez de acercarse de a poco
 function autoFrame(points) {
+  if (cameraFollowSuspended) return; // el usuario ya esta manejando la camara a mano (ver "🎥 Centrar")
   const p = points.map(vecToThree);
   const box = new THREE.Box3();
   p.forEach((pt) => box.expandByPoint(pt));
@@ -4825,6 +4850,7 @@ function orbitCameraFromGamepad(gp, now) {
     oy = applyDeadzone(gp.axes[3] ?? 0);
   }
   if ((ox === 0 && oy === 0) || dt <= 0) return;
+  setCameraFollowSuspended(true); // el mando tambien es "camara a mano": no pelear con el auto-encuadre
   // Igual que arrastrar con el mouse: derecha gira la vista hacia la derecha, arriba la sube.
   const offset = camera.position.clone().sub(controls.target);
   const sph = new THREE.Spherical().setFromVector3(offset);

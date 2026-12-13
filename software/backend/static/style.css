@@ -837,6 +837,27 @@ input[type="range"]::-moz-range-thumb {
 }
 .theme-btn:active { transform: scale(0.94); }
 
+/* Boton "Centrar" del visor 3D: reactiva el auto-encuadre que se suspende apenas el usuario toca la camara
+   (rueda del mouse, arrastre, o el stick derecho del mando) para no pelear contra el zoom/paneo manual. */
+.cam-recenter-btn {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 3;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--dim);
+  background: color-mix(in srgb, var(--panel) 75%, transparent);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.cam-recenter-btn.active {
+  color: #fff;
+  background: #f5a623;
+  border-color: #f5a623;
+}
+
 /* Leyenda de la grilla del visor 3D */
 .grid-legend {
   position: absolute;
