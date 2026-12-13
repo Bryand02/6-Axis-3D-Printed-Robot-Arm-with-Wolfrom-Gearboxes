@@ -3186,13 +3186,24 @@ function fitPlane(pts) {
     Sxz += p.x * p.z; Syz += p.y * p.z; Sz += p.z;
   }
   const sol = solve3([[Sxx, Sxy, Sx], [Sxy, Syy, Sy], [Sx, Sy, n]], [Sxz, Syz, Sz]);
-  return sol ? { a: sol[0], b: sol[1], c: sol[2] } : null;
+  if (!sol) return null;
+  // zMin/zMax: el rango de altura que REALMENTE se midio (entre los puntos capturados). zAt() lo usa para no
+  // extrapolar sin limite lejos de esos puntos (ver el comentario ahi).
+  const zs = pts.map((p) => p.z);
+  return { a: sol[0], b: sol[1], c: sol[2], zMin: Math.min(...zs), zMax: Math.max(...zs) };
 }
 
-// Altura real de la superficie en (x, y): la del plano nivelado si hay uno, si no la de Z=0 (plano parejo).
+// Altura real de la superficie en (x, y): la del plano nivelado si hay uno, si no la de Z=0 (plano parejo). El plano
+// ajustado es una recta/grados por mm constante: lejos de los puntos que se capturaron (ej. las esquinas de un
+// dibujo mas grande que el area que se nivelo) la correccion puede crecer sin limite y empujar un punto del
+// recorrido fuera del alcance real del brazo, aunque la superficie real NO este tan inclinada ahi — se recorta al
+// rango de altura ya medido (zMin/zMax de fitPlane): adentro de ese rango corrige igual que antes, afuera deja de
+// extrapolar y se queda en el valor mas parecido que SI se midio.
 function zAt(x, y) {
   const p = drawing.levelPlane;
-  return p ? p.a * x + p.b * y + p.c : drawing.z0;
+  if (!p) return drawing.z0;
+  const raw = p.a * x + p.b * y + p.c;
+  return Math.min(p.zMax, Math.max(p.zMin, raw));
 }
 
 // La nivelación es del PLANO de dibujo (drawing.levelPoints/levelPlane), compartida entre Dibujo y Pintura con
