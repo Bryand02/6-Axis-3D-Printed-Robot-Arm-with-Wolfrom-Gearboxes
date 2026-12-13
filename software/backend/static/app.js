@@ -2,7 +2,7 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/STLLoader.js";
 import { forwardKinematics, inverseKinematics, inverseKinematicsLeveled, inverseKinematicsTool, inverseKinematicsToolRoll, toolWorldOf, JOINT_RANGE_DEG } from "./kinematics.js?v=14";
-import { loadRobotModel, setJointAngles, JOINT_LINK_ORDER, MESH_LIFT_MM } from "./robotModel.js?v=5";
+import { loadRobotModel, setJointAngles, JOINT_LINK_ORDER, MESH_LIFT_MM } from "./robotModel.js?v=6";
 import { planSyncMove, JOINT_LIMITS } from "./trajectoryPlanner.js?v=1";
 import { planSmoothRun } from "./smoothPath.js?v=2";
 import { strokesToTargets, frameTargets } from "./drawingPath.js?v=4";

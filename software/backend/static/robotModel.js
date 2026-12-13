@@ -84,7 +84,18 @@ export async function loadRobotModel() {
   // la grilla en vez de enterrada en ella.
   meshRoot.position.y = MESH_LIFT_MM;
 
-  const material = new THREE.MeshStandardMaterial({ color: 0x8a93a8, metalness: 0.35, roughness: 0.55 });
+  // Paleta por eslabón (misma que la del video 3D de despiece / reels, pedida para que la interfaz combine con
+  // el material de marketing): un color por articulación J1-J6, más la base fija agrupada con el color de J1.
+  const LINK_COLORS = {
+    base_link: 0x2f3237, // base y torre (J1)
+    hombro: 0x2f3237, // J1 - giro de base
+    brazo: 0xa8dfcc, // J2 - hombro
+    antebrazo: 0x3a3d42, // J3 - codo
+    codo1: 0x6b8456, // J4 - muñeca 1
+    codo2: 0x9b91e3, // J5 - muñeca 2
+    union_gripper: 0x5157d8, // J6 - pinza / efector
+  };
+  const DEFAULT_COLOR = 0x8a93a8;
   const meshes = {};
   const meshZero = {};
 
@@ -100,7 +111,8 @@ export async function loadRobotModel() {
             MESH_BASE_URL + fname,
             (geometry) => {
               geometry.computeVertexNormals();
-              const mesh = new THREE.Mesh(geometry, material.clone());
+              const color = LINK_COLORS[name] ?? DEFAULT_COLOR;
+              const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.55 }));
               // Sin offset: la malla ya viene bien colocada tal cual.
               meshZero[name] = { pos: new THREE.Vector3(0, 0, 0), quat: new THREE.Quaternion() };
               meshRoot.add(mesh);
