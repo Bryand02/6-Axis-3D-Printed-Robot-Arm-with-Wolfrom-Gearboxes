@@ -987,22 +987,47 @@ function buildGrid(theme) {
 // igual que el indicador de "suelo/fondo/lateral" de Fusion 360 o SolidWorks. Cada una se reubica SOLA en cada
 // cuadro (updateWallSides, mas abajo) al lado del eje que esta MAS LEJOS de la camara: asi nunca quedan
 // "de frente" tapando el brazo, y al orbitar la que quedaria adelante salta sola para atras.
+// El ANCHO usa el mismo tamaño que el piso (GRID_SIZE_MM), pero la ALTURA es mas baja: J6 en la pose "brazo
+// recto hacia arriba" (la mas alta posible) llega a Z=781 + la herramienta puesta, asi que una pared de
+// 1300 mm de alto (igual al piso) quedaba bastante mas alta que el brazo. 900 mm alcanza para el brazo con
+// cualquier herramienta puesta y deja ver que la pared tiene un limite, en vez de perderse en el aire.
 let wallBack = null, wallSide = null; // wallBack: plano XY (perpendicular al eje Z de la escena) · wallSide: plano YZ (perpendicular al eje X)
 const WALL_HALF_MM = GRID_SIZE_MM / 2;
+const WALL_HEIGHT_MM = 900;
+// depthAxis "z" (pared de atras): grid en el plano XY, el ancho recorre X. depthAxis "x" (pared lateral): grid
+// en el plano ZY, el ancho recorre Z. La altura (Y) es comun a las dos. Se arma a mano (no GridHelper, que
+// solo hace grillas cuadradas) para poder tener un ancho distinto de la altura sin deformar los cuadros.
+function buildWallGrid(depthAxis, widthMm, heightMm, cellMm, colorCenter, colorLines) {
+  const halfW = widthMm / 2;
+  const divW = Math.round(widthMm / cellMm);
+  const divH = Math.round(heightMm / cellMm);
+  const point = (w, h) => (depthAxis === "x" ? [0, h, w] : [w, h, 0]);
+  const vertices = [], colors = [];
+  const cCenter = new THREE.Color(colorCenter), cLines = new THREE.Color(colorLines);
+  const pushLine = (a, b, c) => { vertices.push(...a, ...b); colors.push(c.r, c.g, c.b, c.r, c.g, c.b); };
+  for (let i = 0; i <= divW; i++) {
+    const w = -halfW + i * cellMm;
+    pushLine(point(w, 0), point(w, heightMm), i === divW / 2 ? cCenter : cLines);
+  }
+  for (let j = 0; j <= divH; j++) {
+    const h = j * cellMm;
+    pushLine(point(-halfW, h), point(halfW, h), cLines);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const material = new THREE.LineBasicMaterial({ vertexColors: true, toneMapped: false });
+  return new THREE.LineSegments(geometry, material);
+}
 function buildWalls(theme) {
   if (wallBack) { scene.remove(wallBack); wallBack.geometry.dispose(); wallBack.material.dispose(); }
   if (wallSide) { scene.remove(wallSide); wallSide.geometry.dispose(); wallSide.material.dispose(); }
   const [center, lines] = GRID_COLORS[theme] || GRID_COLORS.dark;
-  const divisions = GRID_SIZE_MM / GRID_CELL_MM;
 
-  wallBack = new THREE.GridHelper(GRID_SIZE_MM, divisions, center, lines);
-  wallBack.rotation.x = Math.PI / 2; // el piso (plano XZ) pasa a ser un plano XY vertical
-  wallBack.position.y = WALL_HALF_MM; // arranca al nivel del piso (y=0) y sube, no queda mitad bajo tierra
+  wallBack = buildWallGrid("z", GRID_SIZE_MM, WALL_HEIGHT_MM, GRID_CELL_MM, center, lines);
   scene.add(wallBack);
 
-  wallSide = new THREE.GridHelper(GRID_SIZE_MM, divisions, center, lines);
-  wallSide.rotation.z = Math.PI / 2; // el piso (plano XZ) pasa a ser un plano YZ vertical
-  wallSide.position.y = WALL_HALF_MM;
+  wallSide = buildWallGrid("x", GRID_SIZE_MM, WALL_HEIGHT_MM, GRID_CELL_MM, center, lines);
   scene.add(wallSide);
 
   updateWallSides();
