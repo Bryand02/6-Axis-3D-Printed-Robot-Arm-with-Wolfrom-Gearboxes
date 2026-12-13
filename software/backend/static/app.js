@@ -980,6 +980,37 @@ function buildGrid(theme) {
   grid = new THREE.GridHelper(GRID_SIZE_MM, GRID_SIZE_MM / GRID_CELL_MM, center, lines);
   scene.add(grid);
   buildGridLabels(theme);
+  buildWalls(theme);
+}
+
+// Dos paredes malladas (mismo estilo que el piso) que arman, junto con el piso, una esquina de cubo abierta —
+// igual que el indicador de "suelo/fondo/lateral" de Fusion 360 o SolidWorks. Cada una se reubica SOLA en cada
+// cuadro (updateWallSides, mas abajo) al lado del eje que esta MAS LEJOS de la camara: asi nunca quedan
+// "de frente" tapando el brazo, y al orbitar la que quedaria adelante salta sola para atras.
+let wallBack = null, wallSide = null; // wallBack: plano XY (perpendicular al eje Z de la escena) · wallSide: plano YZ (perpendicular al eje X)
+const WALL_HALF_MM = GRID_SIZE_MM / 2;
+function buildWalls(theme) {
+  if (wallBack) { scene.remove(wallBack); wallBack.geometry.dispose(); wallBack.material.dispose(); }
+  if (wallSide) { scene.remove(wallSide); wallSide.geometry.dispose(); wallSide.material.dispose(); }
+  const [center, lines] = GRID_COLORS[theme] || GRID_COLORS.dark;
+  const divisions = GRID_SIZE_MM / GRID_CELL_MM;
+
+  wallBack = new THREE.GridHelper(GRID_SIZE_MM, divisions, center, lines);
+  wallBack.rotation.x = Math.PI / 2; // el piso (plano XZ) pasa a ser un plano XY vertical
+  wallBack.position.y = WALL_HALF_MM; // arranca al nivel del piso (y=0) y sube, no queda mitad bajo tierra
+  scene.add(wallBack);
+
+  wallSide = new THREE.GridHelper(GRID_SIZE_MM, divisions, center, lines);
+  wallSide.rotation.z = Math.PI / 2; // el piso (plano XZ) pasa a ser un plano YZ vertical
+  wallSide.position.y = WALL_HALF_MM;
+  scene.add(wallSide);
+
+  updateWallSides();
+}
+function updateWallSides() {
+  if (!wallBack || !wallSide) return;
+  wallBack.position.z = (camera.position.z >= controls.target.z ? -1 : 1) * WALL_HALF_MM;
+  wallSide.position.x = (camera.position.x >= controls.target.x ? -1 : 1) * WALL_HALF_MM;
 }
 
 // Rotulos de la grilla: cotas en mm cada 100 mm en dos bordes y un indicador de ejes X/Y/Z en una esquina. Las
@@ -1733,6 +1764,7 @@ function animate(now) {
   pollGamepad(now || performance.now());
   if (drawAreaTick) drawAreaTick();
   controls.update();
+  updateWallSides();
   renderer.render(scene, camera);
 }
 animate();
