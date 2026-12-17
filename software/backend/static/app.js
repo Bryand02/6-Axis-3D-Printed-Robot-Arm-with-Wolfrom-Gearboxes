@@ -3220,7 +3220,14 @@ function anchorOffsetWorld(refOrigin) {
   const rad = ((drawing.rot || 0) * Math.PI) / 180;
   const cosr = Math.cos(rad), sinr = Math.sin(rad);
   const u = du0 * cosr - dv0 * sinr, v = du0 * sinr + dv0 * cosr; // el giro es DENTRO del plano U/V, igual que corner()
-  const frame = planeFrame(drawing.plane, refOrigin ?? { x: drawing.cx, y: drawing.cy, z: drawing.z0 ?? 0 }, drawing.orient);
+  // BUG real ("el marcador queda muy lejos del plano", con un anclaje que no es el centro, en el plano "inclinado"):
+  // a esta llamada a planeFrame le faltaba la `normal` (ver drawingFrame, que si la pasa) — sin ella, "inclinado"
+  // caia al frame por defecto (horizontal, U=X, V=Y, N=Z, igual que una mesa plana), asi que el offset del anclaje
+  // se calculaba como si el tablero estuviera acostado en la mesa en vez de inclinado: cx/cy quedaban corridos en la
+  // direccion equivocada Y encima el offset en Z (la altura real que cambia al moverse por un tablero inclinado)
+  // quedaba siempre en 0, como si mover por el tablero nunca cambiara la altura.
+  const normal = drawing.plane === "inclinado" ? drawing.tiltPlane?.normal : undefined;
+  const frame = planeFrame(drawing.plane, refOrigin ?? { x: drawing.cx, y: drawing.cy, z: drawing.z0 ?? 0 }, drawing.orient, normal);
   return vecToWorld(frame, u, v, 0); // offset en MUNDO (x, y, z)
 }
 function anchorPointWorld() {
