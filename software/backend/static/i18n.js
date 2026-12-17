@@ -191,6 +191,9 @@ const DICT = {
   "Pared frente": "Front wall",
   "El recuadro queda flotando en el espacio, perpendicular a hacia donde apunte la pinza en ese momento — no fijo a la mesa/techo/pared": "The box floats in space, perpendicular to wherever the gripper happens to be pointing — not fixed to the table/ceiling/wall",
   "Perpendicular a la pinza": "Perpendicular to the gripper",
+  "Un plano cualquiera en el espacio (ej. un tablero sobre un caballete): tocá 3 o 4 puntos del tablero con el lápiz y capturalos en «Nivelar superficie» para calcular el ángulo real, después fijá la superficie en una esquina":
+    "Any plane in space (e.g. a board on an easel): touch 3 or 4 points on the board with the pen and capture them in \"Level the surface\" to work out the real angle, then set the surface at a corner",
+  "Inclinado": "Tilted",
   "Fija la superficie donde el lápiz la está tocando (en la mesa: Z=0) y ese punto del recuadro según el punto de referencia elegido, según el plano elegido (igual que Triángulo en el mando)":
     "Sets the surface where the pen is touching it (on the table: Z=0) and that point of the box according to the chosen reference point and plane (same as Triangle on the gamepad)",
   "📍 Fijar superficie aquí (△)": "📍 Set surface here (△)",
@@ -255,6 +258,8 @@ const DICT = {
   "Pintar el techo: la herramienta apunta hacia arriba": "Painting the ceiling: the tool points up",
   "Pintar la pared del frente: la herramienta apunta horizontal, hacia la pared": "Painting the front wall: the tool points horizontally, at the wall",
   "El recuadro queda flotando en el espacio, perpendicular a hacia donde apunte la herramienta en ese momento — no fijo a la mesa/techo/pared": "The box floats in space, perpendicular to wherever the tool happens to be pointing — not fixed to the table/ceiling/wall",
+  "Un plano cualquiera en el espacio (ej. un tablero sobre un caballete): tocá 3 o 4 puntos del tablero con la herramienta y capturalos en «Nivelar superficie» para calcular el ángulo real, después fijá la superficie en una esquina":
+    "Any plane in space (e.g. a board on an easel): touch 3 or 4 points on the board with the tool and capture them in \"Level the surface\" to work out the real angle, then set the surface at a corner",
   "Fija la superficie donde la herramienta la está tocando y ese punto del recuadro según el punto de referencia elegido, según el plano elegido (igual que Triángulo en el mando)":
     "Sets the surface where the tool is touching it, and that point of the box according to the chosen reference point and plane (same as Triangle on the gamepad)",
   "Si la hoja o la mesa no queda perfectamente pareja, la herramienta aprieta más de un lado que del otro (o el aerógrafo/rodillo queda a distinta distancia). Llevá la punta a 3 o más puntos bien separados de la superficie (por ejemplo, las esquinas) y capturá cada uno: es la MISMA nivelación de Dibujo, vale para cualquier herramienta.":

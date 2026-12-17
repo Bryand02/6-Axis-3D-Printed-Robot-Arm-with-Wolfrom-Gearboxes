@@ -8,7 +8,7 @@ import { planSmoothRun } from "./smoothPath.js?v=2";
 import { strokesToTargets, frameTargets } from "./drawingPath.js?v=4";
 import { layoutText } from "./strokeFont.js?v=2";
 import { importVector } from "./vectorImport.js?v=1";
-import { planeFrame, localToWorld, worldToLocal, vecToWorld, PLANE_NAMES, PLANE_LABELS } from "./drawingPlane.js?v=2";
+import { planeFrame, localToWorld, worldToLocal, vecToWorld, PLANE_NAMES, PLANE_LABELS } from "./drawingPlane.js?v=3";
 import { buildCollisionModel, clearance, pathClearance, pairLabel } from "./collision.js?v=3";
 import { rasterFill, rasterFillPasses } from "./paintPath.js?v=1";
 import { sphericalPos, lookDir, orbitPath, dollyPath, panPath } from "./tripodPath.js?v=1";
@@ -2833,7 +2833,7 @@ const DRAWING_ACCEL_FACTOR = 0.25;  // fraccion de la aceleracion de los motores
 const DRAWING_MAX_JUMP_DEG = 30; // salto entre posiciones consecutivas: mas que esto es una singularidad/cambio de rama de la IK
 
 const DRAWING_DEFAULT_W = 455; // mm: el brazo escribe grande
-const drawing = { strokes: [], current: null, cursor: null, source: null, cx: 0, cy: 0, w: DRAWING_DEFAULT_W, h: DRAWING_DEFAULT_W / 2, lift: 15, z0: null, orient: null, rot: 0, levelPoints: [], levelPlane: null, plane: "mesa", originAnchor: { ax: 1, ay: 1 } };
+const drawing = { strokes: [], current: null, cursor: null, source: null, cx: 0, cy: 0, w: DRAWING_DEFAULT_W, h: DRAWING_DEFAULT_W / 2, lift: 15, z0: null, orient: null, rot: 0, levelPoints: [], levelPlane: null, tiltPoints: [], tiltPlane: null, plane: "mesa", originAnchor: { ax: 1, ay: 1 } };
 let dibFingerId = null;
 
 // Recuadro rojo en la escena 3D (solo en la pestaña Dibujo): el area donde va a dibujar el brazo.
@@ -2867,7 +2867,8 @@ function drawingFrame() {
   // una orientacion cualquiera (el default de planeFrame sin orient) en vez de perpendicular a la pinza de verdad,
   // hasta el momento de fijar.
   const orient = drawing.z0 !== null ? drawing.orient : forwardKinematics(state.displayAngles).orientation;
-  return planeFrame(drawing.plane, drawingOrigin(), orient);
+  const normal = drawing.plane === "inclinado" ? drawing.tiltPlane?.normal : undefined;
+  return planeFrame(drawing.plane, drawingOrigin(), orient, normal);
 }
 // local -> mundo. En la mesa con nivelacion la altura sigue el plano medido.
 function planeToWorld(p) {
@@ -3077,13 +3078,27 @@ function loadDrawing() {
       // mensaje de "no alcanza para definir un plano" aunque los puntos fueran validos).
       drawing.levelPlane = fitPlane(drawing.levelPoints);
     }
+    if (Array.isArray(d.tiltPoints)) {
+      drawing.tiltPoints = d.tiltPoints.filter((p) => p && [p.x, p.y, p.z].every(Number.isFinite));
+      // A diferencia de levelPlane (una funcion de altura, sin ambiguedad de signo), el plano inclinado SI tiene un
+      // lado/signo (hacia donde "mira" la normal) que se resuelve con la orientacion de la pinza en el momento de
+      // cada captura (ver addTiltPoint) — datos que no estan disponibles al recargar la pagina. Por eso se guarda
+      // el plano YA resuelto (tiltPlane) y se restaura directo en vez de recalcularlo; solo si faltara (guardado
+      // viejo o corrupto) se recalcula sin esa info, pudiendo quedar con el signo invertido.
+      const tp = d.tiltPlane;
+      drawing.tiltPlane = tp && tp.normal && tp.origin
+        && [tp.normal.x, tp.normal.y, tp.normal.z].every(Number.isFinite)
+        && [tp.origin.x, tp.origin.y, tp.origin.z].every(Number.isFinite)
+        ? tp
+        : fitPlaneGeneral(drawing.tiltPoints);
+    }
   } catch {}
 }
 
 function persistDrawing() {
   try {
-    const { strokes, cx, cy, w, h, lift, z0, orient, rot, levelPoints, originAnchor } = drawing;
-    localStorage.setItem(DRAWING_KEY, JSON.stringify({ strokes, cx, cy, w, h, lift, z0, orient, rot, levelPoints, originAnchor, tcp: 1, arm: 2, plane: drawing.plane }));
+    const { strokes, cx, cy, w, h, lift, z0, orient, rot, levelPoints, tiltPoints, tiltPlane, originAnchor } = drawing;
+    localStorage.setItem(DRAWING_KEY, JSON.stringify({ strokes, cx, cy, w, h, lift, z0, orient, rot, levelPoints, tiltPoints, tiltPlane, originAnchor, tcp: 1, arm: 2, plane: drawing.plane }));
   } catch {}
 }
 
@@ -3295,6 +3310,42 @@ function fitPlane(pts) {
   return { a: sol[0], b: sol[1], c: sol[2], zMin: Math.min(...zs), zMax: Math.max(...zs) };
 }
 
+// Ajuste de un plano CUALQUIERA en el espacio (a diferencia de fitPlane, que asume una superficie "casi
+// horizontal" expresable como altura z = a*x + b*y + c — eso se rompe o se vuelve inestable cerca de vertical).
+// Se usa para el plano "inclinado" (ej. un tablero sobre un caballete). Promedia la normal de CADA terna de puntos
+// (producto cruzado), en vez de asumir que se tocaron en un orden particular alrededor del tablero: con solo 3-4
+// puntos tocados a mano no hay garantia de en que orden se tocaron las esquinas, pero el producto cruzado de
+// cualquier terna no colineal ya da una normal valida — promediarlas (alineando el signo con la primera terna no
+// degenerada, para no cancelarse entre si) amortigua el error de tocar cada punto un poco distinto y es estable
+// para cualquier inclinacion, incluso casi vertical. El signo final (de que lado "mira" la normal) se resuelve
+// despues, en addTiltPoint, con la orientacion de la pinza en ese momento.
+function fitPlaneGeneral(pts) {
+  if (pts.length < 3) return null;
+  const n = pts.length;
+  const cx = pts.reduce((s, p) => s + p.x, 0) / n;
+  const cy = pts.reduce((s, p) => s + p.y, 0) / n;
+  const cz = pts.reduce((s, p) => s + p.z, 0) / n;
+  let nx = 0, ny = 0, nz = 0, ref = null;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      for (let k = j + 1; k < n; k++) {
+        const ax = pts[j].x - pts[i].x, ay = pts[j].y - pts[i].y, az = pts[j].z - pts[i].z;
+        const bx = pts[k].x - pts[i].x, by = pts[k].y - pts[i].y, bz = pts[k].z - pts[i].z;
+        let cxp = ay * bz - az * by, cyp = az * bx - ax * bz, czp = ax * by - ay * bx;
+        const len = Math.hypot(cxp, cyp, czp);
+        if (len < 1e-9) continue; // terna casi colineal: no aporta una direccion confiable
+        cxp /= len; cyp /= len; czp /= len;
+        if (!ref) ref = [cxp, cyp, czp];
+        else if (cxp * ref[0] + cyp * ref[1] + czp * ref[2] < 0) { cxp = -cxp; cyp = -cyp; czp = -czp; }
+        nx += cxp; ny += cyp; nz += czp;
+      }
+    }
+  }
+  const len = Math.hypot(nx, ny, nz);
+  if (len < 1e-9) return null; // puntos casi todos colineales: no alcanza para definir un plano
+  return { normal: { x: nx / len, y: ny / len, z: nz / len }, origin: { x: cx, y: cy, z: cz } };
+}
+
 // Altura real de la superficie en (x, y): la del plano nivelado si hay uno, si no la de Z=0 (plano parejo). El plano
 // ajustado es una recta/grados por mm constante: lejos de los puntos que se capturaron (ej. las esquinas de un
 // dibujo mas grande que el area que se nivelo) la correccion puede crecer sin limite y empujar un punto del
@@ -3314,25 +3365,38 @@ function zAt(x, y) {
 function updateLevelInfo() {
   const infos = document.querySelectorAll(".level-info");
   if (!infos.length) return;
-  const n = drawing.levelPoints.length;
   let text;
-  if (n === 0) text = "Sin nivelar: se usa Z=0 como plano parejo en toda la superficie.";
-  else if (n < 3) text = `${n} punto${n > 1 ? "s" : ""} capturado${n > 1 ? "s" : ""}: hacen falta al menos 3, bien separados (ej. las esquinas), para calcular la inclinación.`;
-  else if (!drawing.levelPlane) text = `${n} puntos capturados, pero están casi en línea recta y no alcanza para definir un plano: capturá puntos mejor repartidos por la superficie.`;
-  else {
-    const hw = drawing.w / 2, hh = drawing.h / 2;
-    const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([dx, dy]) => {
-      const r = rotatedOffset(dx, dy);
-      return zAt(drawing.cx + r.x, drawing.cy + r.y) - drawing.z0;
-    });
-    const range = Math.max(...corners) - Math.min(...corners);
-    text = `${n} puntos · superficie nivelada: se compensa hasta ${range.toFixed(1)} mm de desnivel dentro del área.`;
+  if (drawing.plane === "inclinado") {
+    const n = drawing.tiltPoints.length;
+    if (n === 0) text = "Plano inclinado sin nivelar: tocá 3 o 4 puntos bien separados del tablero (ej. las esquinas) y capturá cada uno.";
+    else if (n < 3) text = `${n} punto${n > 1 ? "s" : ""} capturado${n > 1 ? "s" : ""}: hacen falta al menos 3, bien separados (ej. las esquinas), para calcular el plano.`;
+    else if (!drawing.tiltPlane) text = `${n} puntos capturados, pero están casi en línea recta y no alcanza para definir un plano: capturá puntos mejor repartidos por el tablero.`;
+    else {
+      const nz = Math.min(1, Math.max(-1, Math.abs(drawing.tiltPlane.normal.z)));
+      const tiltDeg = (Math.acos(nz) * 180) / Math.PI;
+      text = `${n} puntos · plano calculado (inclinado ~${tiltDeg.toFixed(0)}° respecto a la horizontal). Ahora apoyá el lápiz en el tablero y presioná "Fijar superficie aquí".`;
+    }
+  } else {
+    const n = drawing.levelPoints.length;
+    if (n === 0) text = "Sin nivelar: se usa Z=0 como plano parejo en toda la superficie.";
+    else if (n < 3) text = `${n} punto${n > 1 ? "s" : ""} capturado${n > 1 ? "s" : ""}: hacen falta al menos 3, bien separados (ej. las esquinas), para calcular la inclinación.`;
+    else if (!drawing.levelPlane) text = `${n} puntos capturados, pero están casi en línea recta y no alcanza para definir un plano: capturá puntos mejor repartidos por la superficie.`;
+    else {
+      const hw = drawing.w / 2, hh = drawing.h / 2;
+      const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([dx, dy]) => {
+        const r = rotatedOffset(dx, dy);
+        return zAt(drawing.cx + r.x, drawing.cy + r.y) - drawing.z0;
+      });
+      const range = Math.max(...corners) - Math.min(...corners);
+      text = `${n} puntos · superficie nivelada: se compensa hasta ${range.toFixed(1)} mm de desnivel dentro del área.`;
+    }
   }
   infos.forEach((info) => { info.textContent = text; });
 }
 
 function addLevelPoint() {
-  if (drawing.plane !== "mesa") return log("La nivelación solo aplica a la Mesa (en techo y pared se dibuja sobre un plano parejo)", true);
+  if (drawing.plane === "inclinado") return addTiltPoint();
+  if (drawing.plane !== "mesa") return log("La nivelación solo aplica a la Mesa o al Plano inclinado (en techo y pared se dibuja sobre un plano parejo)", true);
   if (state.estopped) return log("Bloqueado: hay un paro de emergencia activo", true);
   if (drawing.z0 === null) return log("Primero fijá Z=0 (Triángulo o el botón de arriba): la nivelación se mide respecto a esa altura", true);
   const fk = forwardKinematics(state.displayAngles);
@@ -3348,6 +3412,7 @@ function addLevelPoint() {
 }
 
 function clearLevelPoints() {
+  if (drawing.plane === "inclinado") return clearTiltPoints();
   drawing.levelPoints = [];
   drawing.levelPlane = null;
   persistDrawing();
@@ -3355,15 +3420,51 @@ function clearLevelPoints() {
   log("🧭 Nivelación borrada: la superficie vuelve a tratarse como un plano parejo en Z=0");
 }
 
+// Captura de puntos para el plano "inclinado" (caballete): a diferencia de addLevelPoint (Mesa), NO hace falta
+// fijar la superficie antes — al reves, lo natural es tocar 3-4 esquinas del tablero PRIMERO (para que el brazo
+// calcule el angulo real) y recien despues fijar la superficie con "Fijar superficie aquí" en una de ellas.
+function addTiltPoint() {
+  if (state.estopped) return log("Bloqueado: hay un paro de emergencia activo", true);
+  const fk = forwardKinematics(state.displayAngles);
+  const tip = toolTipFrom(fk.position, fk.orientation);
+  drawing.tiltPoints.push({ x: tip.x, y: tip.y, z: tip.z });
+  if (drawing.tiltPoints.length > 12) drawing.tiltPoints.shift(); // no crecer sin limite; los ultimos 12 alcanzan de sobra
+  const fit = fitPlaneGeneral(drawing.tiltPoints);
+  if (fit) {
+    // Orienta la normal "hacia afuera" de la superficie (del lado del brazo, ver drawingPlane.js): el producto
+    // cruzado promedio puede dar cualquiera de los dos sentidos opuestos, asi que se alinea con el eje "de vuelta"
+    // de la pinza en este toque (orient.xAxis), igual criterio que usa el plano "pinza" para su propia normal.
+    const back = fk.orientation.xAxis;
+    if (fit.normal.x * back.x + fit.normal.y * back.y + fit.normal.z * back.z < 0) {
+      fit.normal.x *= -1; fit.normal.y *= -1; fit.normal.z *= -1;
+    }
+  }
+  drawing.tiltPlane = fit;
+  persistDrawing();
+  updateLevelInfo();
+  const n = drawing.tiltPoints.length;
+  log(`🧭 Punto del plano inclinado ${n} capturado (${tip.x.toFixed(0)}, ${tip.y.toFixed(0)}, ${tip.z.toFixed(0)} mm)`);
+  showToast({ title: "Punto capturado", text: n < 3 ? `${n} de 3 como mínimo` : "Plano recalculado", icon: "🧭" });
+}
+
+function clearTiltPoints() {
+  drawing.tiltPoints = [];
+  drawing.tiltPlane = null;
+  persistDrawing();
+  updateLevelInfo();
+  log("🧭 Nivelación del plano inclinado borrada");
+}
+
 function setDrawingPlane(name) {
   if (!PLANE_NAMES.includes(name) || name === drawing.plane) return;
   if (sequencePlaying) return log("No se puede cambiar de plano mientras se dibuja", true);
   drawing.plane = name;
   // El origen (Z=0) y la orientacion eran de la superficie anterior: hay que volver a fijarlos tocando la nueva con
-  // el lapiz. La nivelacion NO se borra: son puntos en coordenadas ABSOLUTAS del mundo (ver addLevelPoint), asi que
-  // sigue siendo valida si se vuelve a esta misma Mesa mas tarde — y mientras tanto no se usa para nada (la
-  // nivelacion solo aplica con plane==="mesa", ver addLevelPoint/el uso en drawingFrame), asi que no molesta en los
-  // otros planos. Antes se borraba siempre ademas, lo que obligaba a re-nivelar cada vez que se tocaba el selector.
+  // el lapiz. La nivelacion NO se borra: son puntos en coordenadas ABSOLUTAS del mundo (ver addLevelPoint/addTiltPoint),
+  // asi que siguen siendo validos si se vuelve a esta misma Mesa/Plano inclinado mas tarde — y mientras tanto no se
+  // usan para nada (levelPoints solo aplica con plane==="mesa", tiltPoints solo con plane==="inclinado", cada uno
+  // en su propio campo para no mezclar puntos de dos superficies distintas), asi que no molestan en los otros
+  // planos. Antes se borraba siempre ademas, lo que obligaba a re-nivelar cada vez que se tocaba el selector.
   drawing.z0 = null;
   drawing.orient = null;
   resetDrawTrail();
@@ -3375,6 +3476,7 @@ function setDrawingPlane(name) {
   const where = name === "techo" ? "el techo (el lápiz apunta hacia arriba)"
     : name === "pared" ? "la pared del frente (el lápiz apunta horizontal, hacia la pared)"
     : name === "pinza" ? "donde quieras apuntar la pinza: el recuadro queda flotando en el espacio, perpendicular a hacia donde esté apuntando en ese momento"
+    : name === "inclinado" ? "el tablero: primero tocá 3 o 4 esquinas y capturá cada una en «🧭 Nivelar superficie» para calcular el ángulo real, después apoyá el lápiz en una esquina y fijá la superficie"
     : "la mesa (el lápiz apunta hacia abajo)";
   log(`📐 Plano: ${PLANE_LABELS[name]}. Lleva el lápiz a ${where} con el mando y presioná Triángulo (△) o «Fijar» para fijar la superficie (o «⊥ Perpendicular» primero, si hace falta)`);
 }
@@ -3571,7 +3673,7 @@ async function runDrawingTargets(targets, label, rollRefFor) {
 function drawingReady() {
   if (state.estopped) { log("Bloqueado: hay un paro de emergencia activo", true); return false; }
   if (sequencePlaying) { log("Ya se esta reproduciendo una secuencia", true); return false; }
-  if (drawing.z0 === null) { log(`Primero fijá ${drawing.plane === "mesa" ? "Z=0" : "la superficie"}: llevá el lápiz a ${drawing.plane === "mesa" ? "la mesa" : drawing.plane === "techo" ? "el techo" : "la pared"} y presioná Triángulo (△) o el botón Fijar`, true); return false; }
+  if (drawing.z0 === null) { log(`Primero fijá ${drawing.plane === "mesa" ? "Z=0" : "la superficie"}: llevá el lápiz a ${drawing.plane === "mesa" ? "la mesa" : drawing.plane === "techo" ? "el techo" : drawing.plane === "inclinado" ? "el tablero" : "la pared"} y presioná Triángulo (△) o el botón Fijar`, true); return false; }
   return true;
 }
 

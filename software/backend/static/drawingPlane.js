@@ -13,14 +13,24 @@
 //          de la pinza, V = arriba de la pinza, N = a lo largo del eje de la pinza (hacia atras). Necesita `orient`
 //          (la orientacion capturada en drawing.orient al fijar, no alcanza con el origen como pared/techo) — sin
 //          eso cae al mismo default que mesa, para no romper si todavia no se fijo nada.
-export const PLANE_NAMES = ["mesa", "techo", "pared", "pinza"];
-export const PLANE_LABELS = { mesa: "Mesa", techo: "Techo", pared: "Pared frente", pinza: "Perpendicular a la pinza" };
+//   inclinado (un plano cualquiera en el espacio, ej. un tablero sobre un caballete): a diferencia de "pinza" (que
+//          copia la orientacion de la pinza en el instante de fijar, a ojo), ac la inclinacion sale de nivelar 3 o
+//          4 puntos tocados sobre la superficie real (ver addTiltPoint/fitPlaneGeneral en app.js) — mas preciso que
+//          apuntar la pinza a mano. Necesita `normal` (la normal ya ajustada y orientada "hacia afuera", calculada
+//          a partir de esos puntos) — sin eso cae al mismo default que mesa, para no romper si todavia no se nivelo
+//          nada. N = la normal nivelada; V = la proyeccion de "arriba" del mundo (eje Z, o X si N es casi vertical)
+//          sobre el plano, para que el dibujo no quede girado sobre su propio eje; U = V x N.
+export const PLANE_NAMES = ["mesa", "techo", "pared", "pinza", "inclinado"];
+export const PLANE_LABELS = { mesa: "Mesa", techo: "Techo", pared: "Pared frente", pinza: "Perpendicular a la pinza", inclinado: "Plano inclinado" };
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : a; };
 
 // origin: {x, y, z} (solo hace falta y para decidir de que lado del origen esta el brazo en la pared)
 // orient: {xAxis, yAxis, zAxis} (solo hace falta para "pinza") — la orientacion de la muñeca capturada al fijar.
-export function planeFrame(name, origin, orient) {
+// normal: {x, y, z} (solo hace falta para "inclinado") — la normal del plano nivelado por puntos.
+export function planeFrame(name, origin, orient, normal) {
   if (name === "techo") return { U: [-1, 0, 0], V: [0, 1, 0], N: [0, 0, -1] };
   if (name === "pared") {
     const N = [0, origin && origin.y > 0 ? -1 : 1, 0];
@@ -33,6 +43,12 @@ export function planeFrame(name, origin, orient) {
       V: [orient.zAxis.x, orient.zAxis.y, orient.zAxis.z],
       N: [orient.xAxis.x, orient.xAxis.y, orient.xAxis.z],
     };
+  }
+  if (name === "inclinado" && normal) {
+    const N = norm3([normal.x, normal.y, normal.z]);
+    const upRef = Math.abs(N[2]) < 0.98 ? [0, 0, 1] : [1, 0, 0]; // respaldo si el plano fuera casi horizontal
+    const V = norm3([upRef[0] - N[0] * dot3(upRef, N), upRef[1] - N[1] * dot3(upRef, N), upRef[2] - N[2] * dot3(upRef, N)]);
+    return { U: cross(V, N), V, N };
   }
   return { U: [1, 0, 0], V: [0, 1, 0], N: [0, 0, 1] };
 }
