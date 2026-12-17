@@ -3442,6 +3442,7 @@ function addTiltPoint() {
   drawing.tiltPlane = fit;
   persistDrawing();
   updateLevelInfo();
+  refreshAlignButton(); // apenas hay 3+ puntos, usesSurfaceDir() pasa a exigir direccion: el boton ⊥ aparece recien ahora
   const n = drawing.tiltPoints.length;
   log(`🧭 Punto del plano inclinado ${n} capturado (${tip.x.toFixed(0)}, ${tip.y.toFixed(0)}, ${tip.z.toFixed(0)} mm)`);
   showToast({ title: "Punto capturado", text: n < 3 ? `${n} de 3 como mínimo` : "Plano recalculado", icon: "🧭" });
@@ -3452,6 +3453,7 @@ function clearTiltPoints() {
   drawing.tiltPlane = null;
   persistDrawing();
   updateLevelInfo();
+  refreshAlignButton(); // vuelve a no exigir direccion (ver el comentario en usesSurfaceDir) hasta nivelar de nuevo
   log("🧭 Nivelación del plano inclinado borrada");
 }
 
@@ -3557,7 +3559,16 @@ function drawingHandleTouch(touch) {
 
 // Direccion en que apunta la herramienta al dibujar. En un plano que no es la mesa (o con el marcador perpendicular) SIEMPRE es
 // contra la superficie (-N); en la mesa con pinza/ejes/marcador en linea se conserva la orientacion guardada al fijar Z=0.
-const usesSurfaceDir = () => drawing.plane !== "mesa" || toolNeedsSurfaceDir();
+// Caso especial "inclinado" SIN nivelar todavia (menos de 3 puntos capturados): drawingFrame() no tiene de donde sacar
+// la normal real todavia, asi que cae al default (horizontal, igual que la mesa) — exigir que la herramienta apunte
+// "perpendicular a esa superficie" en ese momento seria exigirle que apunte derecho hacia abajo, lo cual bloquea
+// justamente el movimiento libre que hace falta para ALCANZAR los 3-4 puntos del tablero real (que puede estar en
+// cualquier angulo). Mientras tanto se trata como si no hubiera ninguna direccion fija que exigir; en cuanto hay plano
+// nivelado (drawing.tiltPlane) vuelve a comportarse como cualquier otro plano no-mesa.
+const usesSurfaceDir = () => {
+  if (drawing.plane === "inclinado" && !drawing.tiltPlane) return false;
+  return drawing.plane !== "mesa" || toolNeedsSurfaceDir();
+};
 function drawingToolDir(orient) {
   return usesSurfaceDir() ? surfaceToolDir() : toolDirFrom(orient);
 }
