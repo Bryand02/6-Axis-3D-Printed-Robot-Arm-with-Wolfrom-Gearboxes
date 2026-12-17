@@ -3526,6 +3526,23 @@ function setDrawingOrigin() {
   showToast({ title: drawing.plane === "mesa" ? "Z = 0 fijado" : "Superficie fijada", text: `Punto de referencia (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) mm`, icon: "📍" });
 }
 
+// Al reves de setDrawingOrigin: en vez de fijar la superficie donde esta la punta, mueve la punta (con un
+// movimiento suave, igual que alignToolTo/retreatToRead) hasta el punto de referencia YA fijado, con la misma
+// orientacion que usa el dibujo en esa superficie — util para volver exactamente a ese punto fisico despues de
+// haber movido el brazo a otro lado (p.ej. para revisar el dibujo o sacar el pizarron y volver a ponerlo).
+async function goToDrawingOrigin() {
+  if (state.estopped) return log("Bloqueado: hay un paro de emergencia activo", true);
+  if (sequencePlaying) return log("Ya se esta reproduciendo una secuencia", true);
+  if (drawing.z0 === null) return log(`Primero fijá ${drawing.plane === "mesa" ? "Z=0" : "la superficie"} con «Fijar superficie aquí»`, true);
+  const target = anchorPointWorld();
+  const orient = drawing.orient || forwardKinematics(state.displayAngles).orientation;
+  const toolDir = drawingToolDir(orient);
+  const res = inverseKinematicsTool(target, toolDir, [...state.displayAngles], { tool: toolSpec(), freeJoints: ikJoints(), maxIter: 1500 });
+  if (!res.converged) return log(`No se pudo llevar la herramienta a ese punto (${target.x.toFixed(0)}, ${target.y.toFixed(0)}, ${target.z.toFixed(0)} mm): queda fuera del alcance del brazo desde la pose actual`, true);
+  log(`↩ Llevando la herramienta al punto fijado (${target.x.toFixed(1)}, ${target.y.toFixed(1)}, ${target.z.toFixed(1)}) mm...`);
+  await runSequence([{ angles: res.angles, gripperOpen: state.gripperOpen }], { label: "Traer brazo al origen", maxSpeed: DRAWING_MAX_SPEED, accelFactor: DRAWING_ACCEL_FACTOR });
+}
+
 function endDrawingStroke() {
   if (drawing.current && drawing.current.length >= 2) {
     drawing.strokes.push(drawing.current);
@@ -4249,6 +4266,7 @@ function setupPaint() {
   // El plano/superficie es el MISMO que en Dibujo (drawing.plane/z0): estos botones llaman a las mismas funciones.
   document.querySelectorAll("#pntPlaneToggle .step-btn").forEach((b) => b.addEventListener("click", () => setDrawingPlane(b.dataset.plane)));
   document.getElementById("pntSetZBtn").addEventListener("click", setDrawingOrigin);
+  document.getElementById("pntGoOriginBtn").addEventListener("click", goToDrawingOrigin);
   document.getElementById("pntFrameBtn").addEventListener("click", frameDrawingArea);
   document.getElementById("pntLevelAddBtn").addEventListener("click", addLevelPoint);
   document.getElementById("pntLevelClearBtn").addEventListener("click", clearLevelPoints);
@@ -4476,6 +4494,7 @@ function setupDrawing() {
   field("dibLift", "lift", 3, 80);
 
   document.getElementById("dibSetZBtn").addEventListener("click", setDrawingOrigin);
+  document.getElementById("dibGoOriginBtn").addEventListener("click", goToDrawingOrigin);
   document.querySelectorAll("#dibPlaneToggle .step-btn").forEach((b) => b.addEventListener("click", () => setDrawingPlane(b.dataset.plane)));
   document.getElementById("dibPlayBtn").addEventListener("click", playDrawing);
   document.getElementById("dibFrameBtn").addEventListener("click", frameDrawingArea);

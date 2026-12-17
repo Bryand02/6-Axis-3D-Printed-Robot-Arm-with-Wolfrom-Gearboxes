@@ -197,6 +197,11 @@ const DICT = {
   "Fija la superficie donde el lápiz la está tocando (en la mesa: Z=0) y ese punto del recuadro según el punto de referencia elegido, según el plano elegido (igual que Triángulo en el mando)":
     "Sets the surface where the pen is touching it (on the table: Z=0) and that point of the box according to the chosen reference point and plane (same as Triangle on the gamepad)",
   "📍 Fijar superficie aquí (△)": "📍 Set surface here (△)",
+  "Mueve el brazo (con un movimiento suave) hasta dejar la punta del lápiz en el punto ya fijado, con el mismo ángulo de la superficie — al revés de 'Fijar superficie aquí'":
+    "Moves the arm (with a smooth motion) to put the pen tip at the already-set point, at the same angle as the surface — the reverse of 'Set surface here'",
+  "Mueve el brazo (con un movimiento suave) hasta dejar la punta de la herramienta en el punto ya fijado, con el mismo ángulo de la superficie — al revés de 'Fijar superficie aquí'":
+    "Moves the arm (with a smooth motion) to put the tool tip at the already-set point, at the same angle as the surface — the reverse of 'Set surface here'",
+  "↩ Traer brazo aquí": "↩ Bring arm here",
   "Z=0 sin fijar": "Z=0 not set",
   "📍 El punto donde fijes queda en:": "📍 The point you set lands at:",
   "Qué punto del recuadro queda exactamente donde toques con 'Fijar superficie aquí' (y qué describen los campos Centro X/Y): por defecto el centro, pero puede ser una esquina o un borde si te resulta más práctico.":

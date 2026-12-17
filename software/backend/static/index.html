@@ -305,6 +305,7 @@
       </div>
       <div class="dib-setup">
         <button id="dibSetZBtn" class="btn-add" title="Fija la superficie donde el lápiz la está tocando (en la mesa: Z=0) y ese punto del recuadro según el punto de referencia elegido, según el plano elegido (igual que Triángulo en el mando)">📍 Fijar superficie aquí (△)</button>
+        <button id="dibGoOriginBtn" class="btn-add" title="Mueve el brazo (con un movimiento suave) hasta dejar la punta del lápiz en el punto ya fijado, con el mismo ángulo de la superficie — al revés de 'Fijar superficie aquí'">↩ Traer brazo aquí</button>
         <span class="dib-info" id="dibZInfo">Z=0 sin fijar</span>
       </div>
       <div class="dib-plane">
@@ -415,6 +416,7 @@
       </div>
       <div class="dib-setup">
         <button id="pntSetZBtn" class="btn-add" title="Fija la superficie donde la herramienta la está tocando y ese punto del recuadro según el punto de referencia elegido, según el plano elegido (igual que Triángulo en el mando)">📍 Fijar superficie aquí (△)</button>
+        <button id="pntGoOriginBtn" class="btn-add" title="Mueve el brazo (con un movimiento suave) hasta dejar la punta de la herramienta en el punto ya fijado, con el mismo ángulo de la superficie — al revés de 'Fijar superficie aquí'">↩ Traer brazo aquí</button>
         <span class="dib-info" id="pntZInfo">Z=0 sin fijar</span>
       </div>
       <div class="dib-plane">
@@ -637,9 +639,9 @@
   window.addEventListener("unhandledrejection", (e) => fatalError(String(e.reason)));
 </script>
 <script type="module">
-  import { setupI18n } from "./i18n.js?v=2";
+  import { setupI18n } from "./i18n.js?v=3";
   setupI18n();
 </script>
-<script type="module" src="app.js?v=130"></script>
+<script type="module" src="app.js?v=131"></script>
 </body>
 </html>
