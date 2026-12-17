@@ -2827,7 +2827,12 @@ function setupFreeMode() {
 // reproductor continuo de la pestaña Libre (runSequence).
 
 const DRAWING_KEY = "cobot_drawing_v1";
-const DRAWING_MAX_TARGETS = 2500;
+// Este tope NO es sobre lo que el brazo puede recorrer (Klipper no tiene problema con una trayectoria larga): es sobre
+// cuanto tarda ESTE NAVEGADOR en resolver la cinematica inversa de cada posicion, una por una, ANTES de empezar a
+// mover el brazo (ver runDrawingTargets). Medido en esta Raspberry: ~1-2 ms por posicion, asi que 20000 son unos
+// 20-40 segundos de calculo — largo, pero ese resolver ya cede el hilo cada tanto (no se congela la pagina) y se
+// puede cancelar con "Detener" en cualquier momento, asi que ya no hace falta un tope bajo "para no trabarse".
+const DRAWING_MAX_TARGETS = 20000;
 const DRAWING_MAX_SPEED = 0.4;      // fraccion de la velocidad maxima al dibujar (mas rapido se redondean las letras)
 const DRAWING_ACCEL_FACTOR = 0.25;  // fraccion de la aceleracion de los motores que se usa en las esquinas
 const DRAWING_MAX_JUMP_DEG = 30; // salto entre posiciones consecutivas: mas que esto es una singularidad/cambio de rama de la IK
@@ -3622,6 +3627,21 @@ async function runDrawingTargets(targets, label, rollRefFor) {
   }
   targets = [...lead, ...targets];
   const points = [];
+  // Resolver la cinematica de CADA posicion, una por una, puede tardar varios segundos en dibujos grandes (medido en
+  // esta Raspberry: ~1-2 ms por posicion, ver DRAWING_MAX_TARGETS) — y HASTA ACA abajo era un for sincrono sin ningun
+  // `await`, asi que la pagina quedaba congelada ese rato entero (sin repintar, sin poder tocar "Detener") antes de
+  // que el brazo arrancara a moverse siquiera. Por eso: se bloquea la interfaz (como durante la reproduccion) para
+  // que no se puedan disparar dos resoluciones a la vez, se cede el hilo cada tantas posiciones (manteniendo la
+  // pagina viva y a "Detener" funcionando ya desde esta etapa, no solo durante el movimiento) y se avisa el progreso.
+  // sequencePlaying tambien se marca aca (no solo adentro de runSequence, mas abajo): al ceder el hilo cada tantas
+  // posiciones (ver YIELD_EVERY) se abre una ventana real para que el mando mueva el brazo en jog mientras todavia se
+  // esta resolviendo — todos los jog ya chequean sequencePlaying para no pisarse con una reproduccion en curso, asi
+  // que marcarlo desde ahora los bloquea tambien durante la resolucion. Se despeja en el finally (no en runSequence)
+  // para que runSequence pueda volver a marcarlo el solo, como si esta etapa no hubiera pasado.
+  sequencePlaying = true;
+  setUiLocked(true);
+  sequenceStop = false;
+  const YIELD_EVERY = 40;
   // Punto a punto se busca la solucion MAS CERCANA a la anterior, no cualquiera que converja: por defecto (rapido) el
   // resolutor puede terminar en una configuracion bien distinta aunque el objetivo se movio poquito, si esa zona esta
   // mal condicionada — eso es el "salto brusco" de J1-J5. Si el primer intento salta, se reintenta con pasos mas chicos
@@ -3663,26 +3683,36 @@ async function runDrawingTargets(targets, label, rollRefFor) {
     return best;
   };
 
-  let rollSkippedWarned = false;
-  for (let i = 0; i < targets.length; i++) {
-    const t = planeToWorld(targets[i]);
-    const rr = rollRefFor ? rollRefFor(i, targets) : null; // null = sin giro que forzar aca (viaje, o trazo degenerado): J6 se queda como esta
-    const rollWorld = rr ? vecToWorld(drawingFrame(), rr.x, rr.y, 0) : null;
-    const found = solveStep({ x: t.x, y: t.y, z: t.z }, rollWorld, i === 0); // el primer punto (desde la pose actual) no se exige
-    if (!found) {
-      log(`El recorrido se sale del alcance del brazo (posición ${i + 1} de ${targets.length}: X ${t.x.toFixed(0)}, Y ${t.y.toFixed(0)}, Z ${t.z.toFixed(0)} mm de la punta). Achicá el ancho o mové el centro`, true);
-      return false;
+  try {
+    let rollSkippedWarned = false;
+    for (let i = 0; i < targets.length; i++) {
+      if (i > 0 && i % YIELD_EVERY === 0) {
+        await sleep(0); // cede el hilo: la pagina sigue viva y "Detener" alcanza a registrarse
+        if (sequenceStop) { log(`Resolución cancelada en la posición ${i} de ${targets.length}`, true); return false; }
+        if (targets.length > 1000 && i % (YIELD_EVERY * 10) === 0) log(`Resolviendo posición ${i} de ${targets.length}...`);
+      }
+      const t = planeToWorld(targets[i]);
+      const rr = rollRefFor ? rollRefFor(i, targets) : null; // null = sin giro que forzar aca (viaje, o trazo degenerado): J6 se queda como esta
+      const rollWorld = rr ? vecToWorld(drawingFrame(), rr.x, rr.y, 0) : null;
+      const found = solveStep({ x: t.x, y: t.y, z: t.z }, rollWorld, i === 0); // el primer punto (desde la pose actual) no se exige
+      if (!found) {
+        log(`El recorrido se sale del alcance del brazo (posición ${i + 1} de ${targets.length}: X ${t.x.toFixed(0)}, Y ${t.y.toFixed(0)}, Z ${t.z.toFixed(0)} mm de la punta). Achicá el ancho o mové el centro`, true);
+        return false;
+      }
+      if (!found.ok) {
+        log(`Salto brusco de articulación en la posición ${i + 1} de ${targets.length} (esa posición está mal condicionada, ni buscando despacio se evita): mové el centro o achicá el área`, true);
+        return false;
+      }
+      if (found.rollSkipped && !rollSkippedWarned) {
+        rollSkippedWarned = true;
+        log(`En la posición ${i + 1} de ${targets.length} no se pudo calcular el giro "de canto" (dirección degenerada en ese punto): por ese tramo la herramienta sigue el trazo igual, solo sin girar ahí`, true);
+      }
+      seed = found.r.angles;
+      points.push({ angles: seed, gripperOpen: state.gripperOpen });
     }
-    if (!found.ok) {
-      log(`Salto brusco de articulación en la posición ${i + 1} de ${targets.length} (esa posición está mal condicionada, ni buscando despacio se evita): mové el centro o achicá el área`, true);
-      return false;
-    }
-    if (found.rollSkipped && !rollSkippedWarned) {
-      rollSkippedWarned = true;
-      log(`En la posición ${i + 1} de ${targets.length} no se pudo calcular el giro "de canto" (dirección degenerada en ese punto): por ese tramo la herramienta sigue el trazo igual, solo sin girar ahí`, true);
-    }
-    seed = found.r.angles;
-    points.push({ angles: seed, gripperOpen: state.gripperOpen });
+  } finally {
+    sequencePlaying = false; // runSequence (abajo) lo vuelve a marcar el solo si se llega a reproducir
+    setUiLocked(false); // idem: runSequence vuelve a bloquear la interfaz por su cuenta
   }
   // Dibujar exige precision: velocidad tope y curvas mas suaves en las esquinas para que los motores puedan seguirlas.
   return await runSequence(points, { label, maxSpeed: DRAWING_MAX_SPEED, accelFactor: DRAWING_ACCEL_FACTOR });
